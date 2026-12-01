@@ -3485,5 +3485,61 @@ button.niyati-chip:active,
     50% { opacity: 0; transform: scaleY(0.7); }
 }
 
+/* Interactive Quick-Reply Chips for Consultative Chat */
+.niyati-quick-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+    animation: niyati-fadeIn 0.25s ease-out;
+}
+
+.niyati-quick-chip {
+    background: #FFFFFF;
+    color: #9A3412;
+    border: 1.5px solid #FDBA74;
+    border-radius: 18px;
+    padding: 7px 14px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 1.5px 4px rgba(234, 88, 12, 0.1);
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    line-height: 1.35;
+    text-align: left;
+    display: inline-flex;
+    align-items: center;
+    user-select: none;
+}
+
+.niyati-quick-chip:hover:not(:disabled) {
+    background: #FFF7ED;
+    border-color: #EA580C;
+    color: #7C2D12;
+    transform: translateY(-1.5px);
+    box-shadow: 0 3px 8px rgba(234, 88, 12, 0.2);
+}
+
+.niyati-quick-chip:active:not(:disabled) {
+    transform: translateY(0);
+}
+
+.niyati-quick-chip.niyati-chip-selected {
+    background: #F58220;
+    color: #FFFFFF;
+    border-color: #EA580C;
+    box-shadow: 0 2px 6px rgba(245, 130, 32, 0.35);
+}
+
+.niyati-quick-chip.niyati-chip-disabled {
+    opacity: 0.55;
+    cursor: default;
+    pointer-events: none;
+    border-color: #E2E8F0;
+    color: #94A3B8;
+    background: #F8FAFC;
+    box-shadow: none;
+}
+
 
 

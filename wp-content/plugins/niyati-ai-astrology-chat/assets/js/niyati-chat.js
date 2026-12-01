@@ -3097,7 +3097,8 @@
             bodyWrap: bodyWrap,
             bubble: bubble,
             update: function (text) {
-                bubble.innerHTML = formatMarkdown(text) + '<span class="niyati-typing-cursor">▌</span>';
+                var displayText = text.replace(/<<<QUICK_CHIPS:\s*\[.*?\]\s*>>>/s, '').replace(/<<<QUICK_CHIPS:.*$/s, '').trim();
+                bubble.innerHTML = formatMarkdown(displayText) + '<span class="niyati-typing-cursor">▌</span>';
                 scrollToBottom();
             },
             finalize: function (text, options) {
@@ -3133,8 +3134,27 @@
             return userDiv;
         }
 
+        // Parse and extract interactive Quick-Reply Chips if present
+        var rawText = text;
+        var quickChips = [];
+        if (role === 'model') {
+            var chipsMatch = rawText.match(/<<<QUICK_CHIPS:\s*(\[.*?\])\s*>>>/s);
+            if (chipsMatch) {
+                try {
+                    quickChips = JSON.parse(chipsMatch[1]);
+                    rawText = rawText.replace(/<<<QUICK_CHIPS:\s*\[.*?\]\s*>>>/s, '').trim();
+                } catch (e) {
+                    try {
+                        var inner = chipsMatch[1].replace(/'/g, '"');
+                        quickChips = JSON.parse(inner);
+                        rawText = rawText.replace(/<<<QUICK_CHIPS:\s*\[.*?\]\s*>>>/s, '').trim();
+                    } catch (e2) {}
+                }
+            }
+        }
+
         // For bot/model responses, split multi-paragraph text into clean, digestible chat bubbles
-        var rawParagraphs = text.split(/\n{2,}/);
+        var rawParagraphs = rawText.split(/\n{2,}/);
         var paragraphs = [];
         rawParagraphs.forEach(function (p) {
             var trimmed = p.trim();
@@ -3178,7 +3198,7 @@
 
         // Embedded Audio Player Card for Voice Responses
         if (options && options.isVoice) {
-            var playerCard = createVoicePlayerElement(text, options.audioUrl, options.audioDuration || 10, options.autoPlay);
+            var playerCard = createVoicePlayerElement(rawText, options.audioUrl, options.audioDuration || 10, options.autoPlay);
             bodyWrap.appendChild(playerCard);
         }
 
@@ -3186,7 +3206,7 @@
         bubble.className = 'niyati-msg-bubble';
 
         if (paragraphs.length <= 1) {
-            bubble.innerHTML = formatMarkdown(text);
+            bubble.innerHTML = formatMarkdown(rawText);
         } else {
             var formattedParts = paragraphs.map(function (para) {
                 return '<div class="niyati-msg-para">' + formatMarkdown(para) + '</div>';
@@ -3194,6 +3214,35 @@
             bubble.innerHTML = formattedParts.join('');
         }
         bodyWrap.appendChild(bubble);
+
+        // Interactive Quick-Reply Chips for Consultative Chat
+        if (quickChips && quickChips.length > 0 && targetContainer === el.chatList) {
+            var oldChips = el.chatList.querySelectorAll('.niyati-quick-chip:not(:disabled)');
+            oldChips.forEach(function (btn) {
+                btn.disabled = true;
+                btn.classList.add('niyati-chip-disabled');
+            });
+
+            var chipsWrap = document.createElement('div');
+            chipsWrap.className = 'niyati-quick-chips';
+            quickChips.forEach(function (chipLabel) {
+                var chipBtn = document.createElement('button');
+                chipBtn.type = 'button';
+                chipBtn.className = 'niyati-quick-chip';
+                chipBtn.textContent = chipLabel;
+                chipBtn.addEventListener('click', function () {
+                    chipsWrap.querySelectorAll('.niyati-quick-chip').forEach(function (b) {
+                        b.disabled = true;
+                        b.classList.add('niyati-chip-disabled');
+                    });
+                    chipBtn.classList.add('niyati-chip-selected');
+                    el.userInput.value = chipLabel;
+                    sendMessage();
+                });
+                chipsWrap.appendChild(chipBtn);
+            });
+            bodyWrap.appendChild(chipsWrap);
+        }
 
         // Elaborate Deep-Dive CTA Button
         if (options && options.canElaborate && !options.isElaborated && targetContainer === el.chatList) {
