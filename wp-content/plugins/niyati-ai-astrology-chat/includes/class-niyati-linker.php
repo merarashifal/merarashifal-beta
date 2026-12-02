@@ -50,7 +50,7 @@ class Niyati_Linker {
                 'url'      => $base_url . '/dosh/kaal-sarp-dosh/',
                 'title'    => 'Kaal Sarp Dosh Check',
                 'keywords' => [
-                    'कालसर्प दोष', 'काल सर्प दोष', 'Kaal Sarp Dosh', 'Kaalsarp Dosh', 'Kaal Sarp'
+                    'कालसर्प दोष', 'काल सर्प दोष', 'Kaal Sarp Dosha', 'Kaal Sarp Dosh', 'Kaalsarp Dosh', 'Kaal Sarp'
                 ]
             ],
 
@@ -59,7 +59,7 @@ class Niyati_Linker {
                 'url'      => $base_url . '/dosh/mangal-dosh/',
                 'title'    => 'Mangal Dosh Check',
                 'keywords' => [
-                    'मांगलिक दोष', 'मंगल दोष', 'Manglik Dosh', 'Mangal Dosh', 'मांगलिक', 'Manglik'
+                    'मांगलिक दोष', 'मंगल दोष', 'Manglik Dosha', 'Mangal Dosha', 'Manglik Dosh', 'Mangal Dosh', 'मांगलिक', 'Manglik'
                 ]
             ],
 
@@ -68,7 +68,7 @@ class Niyati_Linker {
                 'url'      => $base_url . '/dosh/pitra-dosh/',
                 'title'    => 'Pitra Dosh Check',
                 'keywords' => [
-                    'पितृ दोष', 'Pitra Dosh', 'Pitru Dosh'
+                    'पितृ दोष', 'Pitra Dosha', 'Pitra Dosh', 'Pitru Dosh'
                 ]
             ],
 
@@ -87,7 +87,7 @@ class Niyati_Linker {
                 'title'    => 'Dasha Timing & Predictions Report',
                 'keywords' => [
                     'वर्तमान महादशा', 'Current Mahadasha', 'महादशा फल', 'महादशा',
-                    'Mahadasha', 'Maha Dasha', 'Mahadashas'
+                    'Mahadasha', 'Maha Dasha', 'Mahadashas', 'Dasha Timings', 'Dasha Timing Report'
                 ]
             ],
 
@@ -115,7 +115,7 @@ class Niyati_Linker {
                 'url'      => $base_url . '/matchmaking-compatibility-check/',
                 'title'    => 'Kundli Matchmaking (Gun Milan)',
                 'keywords' => [
-                    'कुंडली मिलान', 'Kundli Matching', 'Kundali Milan', 'Kundali Matching',
+                    'कुंडली मिलान', 'Kundli Matching', 'Kundali Milan', 'Kundli Milan', 'Kundali Matching',
                     'गुण मिलान', 'Gun Milan', 'Guna Milan', '36 Guna',
                     'अष्टकूट मिलान', 'Ashtakoot Milan', 'विवाह मिलान'
                 ]
