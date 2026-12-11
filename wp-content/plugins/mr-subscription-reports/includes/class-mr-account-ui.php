@@ -1833,6 +1833,9 @@ class MR_Account_UI {
         </div>
         </div><!-- /.mr-account-page-wrapper -->
         <?php
+        if (class_exists('MR_Frontend')) {
+            echo MR_Frontend::render_details_capture_and_banner_modal();
+        }
         return ob_get_clean();
     }
 
