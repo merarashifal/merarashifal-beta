@@ -620,6 +620,78 @@ function mr_normalize_page_headings($content) {
     return $content;
 }
 
+// 9. Contextual Internal Linking CTA Boxes (Step 2 Off-Page/Internal Authority Boost)
+add_filter('the_content', 'mr_inject_contextual_ctas', 110);
+add_filter('elementor/frontend/the_content', 'mr_inject_contextual_ctas', 110);
+
+/**
+ * Appends a contextual related-tools callout box to core astrology tool pages
+ * so internal link equity flows from high-traffic daily pages to key tools and reports.
+ */
+function mr_inject_contextual_ctas($content) {
+    if (is_admin() || empty($content) || strpos($content, 'mr-contextual-cta') !== false) {
+        return $content;
+    }
+
+    $path = trim(parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?: '', '/');
+    $cta_data = null;
+
+    if ($path === 'horoscope' || strpos($path, 'rashifal') !== false) {
+        $cta_data = [
+            'heading' => 'Explore Deeper Vedic Insights',
+            'desc'    => 'Go beyond daily sun signs with your exact planetary periods and compatibility analysis.',
+            'links'   => [
+                ['url' => '/dasha/', 'label' => 'Check Vimshottari Dasha →'],
+                ['url' => '/compatibility-check/', 'label' => 'Free Matchmaking Check →'],
+            ],
+        ];
+    } elseif ($path === 'panchang' || strpos($path, 'panchang/') === 0) {
+        $cta_data = [
+            'heading' => 'Plan Your Auspicious Timings',
+            'desc'    => 'Check today\'s hour-by-hour Choghadiya slots or browse upcoming auspicious dates for 2027.',
+            'links'   => [
+                ['url' => '/daily-choghadiya-muhurat/', 'label' => 'Today\'s Choghadiya Muhurat →'],
+                ['url' => '/muhurat-dates/', 'label' => '2027 Shubh Muhurat Calendar →'],
+            ],
+        ];
+    } elseif ($path === 'compatibility-check') {
+        $cta_data = [
+            'heading' => 'Want a Complete Year-Ahead Forecast?',
+            'desc'    => 'Pair your compatibility check with a personalized yearly horoscope report and planetary Dasha timeline.',
+            'links'   => [
+                ['url' => '/reports/yearly-horoscope-report/', 'label' => 'Yearly Horoscope Report →'],
+                ['url' => '/dasha/', 'label' => 'Check Dasha Periods →'],
+            ],
+        ];
+    }
+
+    if (!$cta_data) {
+        return $content;
+    }
+
+    $buttons_html = '';
+    foreach ($cta_data['links'] as $link) {
+        $buttons_html .= sprintf(
+            '<a href="%s" style="display:inline-block;padding:10px 18px;background:#b45309;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:600;font-size:14px;">%s</a>',
+            esc_url(home_url($link['url'])),
+            esc_html($link['label'])
+        );
+    }
+
+    $box_html = sprintf(
+        '<div class="mr-contextual-cta" style="margin:28px 0 12px;padding:20px 24px;background:#fffbeb;border:1px solid #fde68a;border-left:4px solid #d97706;border-radius:8px;">'
+        . '<p style="margin:0 0 6px;font-size:17px;font-weight:700;color:#78350f;">%s</p>'
+        . '<p style="margin:0 0 14px;font-size:14px;color:#451a03;line-height:1.5;">%s</p>'
+        . '<div style="display:flex;flex-wrap:wrap;gap:10px;">%s</div>'
+        . '</div>',
+        esc_html($cta_data['heading']),
+        esc_html($cta_data['desc']),
+        $buttons_html
+    );
+
+    return $content . $box_html;
+}
+
 /* ==============================================================================
    SOCIAL MEDIA OPEN GRAPH & TWITTER CARD PREVIEW ENGINE
    Guarantees crisp, rich link previews on WhatsApp, Facebook, LinkedIn, X, Telegram
@@ -800,4 +872,16 @@ add_action('wp_footer', function() {
     </script>
     <?php
 }, 998);
+
+// 5. Production Security Hardening (Disable XML-RPC, WP Version Meta, and Public User Enumeration)
+add_filter('xmlrpc_enabled', '__return_false');
+remove_action('wp_head', 'wp_generator');
+add_filter('rest_endpoints', function($endpoints) {
+    if (!current_user_can('list_users')) {
+        unset($endpoints['/wp/v2/users']);
+        unset($endpoints['/wp/v2/users/(?P<id>[\\d]+)']);
+    }
+    return $endpoints;
+});
+
 

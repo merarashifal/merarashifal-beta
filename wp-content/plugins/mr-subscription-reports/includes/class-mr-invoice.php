@@ -793,6 +793,18 @@ class MR_Invoice {
             wp_send_json_error(['message' => 'Invoice not found']);
         }
 
+        // Security check: Only buyer, admin, or valid signed hash can download invoice
+        $current_user_id = get_current_user_id();
+        $is_admin = current_user_can('manage_options');
+        $is_owner = ($current_user_id > 0 && intval($txn['user_id']) === $current_user_id);
+        $hash = sanitize_text_field($_GET['k'] ?? ($_POST['k'] ?? ''));
+        $expected_hash = substr(md5($txn['internal_txn_id'] . $txn['customer_email'] . AUTH_KEY), 0, 12);
+        $is_hash_valid = !empty($hash) && hash_equals($expected_hash, (string)$hash);
+
+        if (!$is_admin && !$is_owner && !$is_hash_valid) {
+            wp_send_json_error(['message' => 'Unauthorized invoice access.'], 403);
+        }
+
         if (empty($txn['invoice_number'])) {
             $txn['invoice_number'] = self::assign_invoice_to_transaction($txn['id']);
         }

@@ -21,6 +21,8 @@ class Niyati_Linker {
     const MAX_LINKS_PER_MESSAGE = 2; // Strict anti-spam cap
     const TAXONOMY_CACHE_KEY    = 'niyati_taxonomy_link_cache';
     const TAXONOMY_CACHE_TTL    = 604800; // 7 days cache
+    const CUSTOM_LINKS_OPTION   = 'niyati_custom_link_rules';
+    const CTA_CARDS_OPTION      = 'niyati_product_cta_cards';
 
     /**
      * Clear cached taxonomy link map
@@ -30,16 +32,211 @@ class Niyati_Linker {
     }
 
     /**
-     * Get Master Link Map (Tools + Taxonomies)
+     * Get Master Link Map (Admin-Configured Rules + Taxonomies)
      */
     public static function get_link_dictionary() {
-        $tools = self::get_tool_dictionary();
+        $tools = self::get_custom_link_rules(true);
         $taxonomies = self::get_taxonomy_links();
         return array_merge($tools, $taxonomies);
     }
 
     /**
-     * Core Astrological Calculators & Tools Dictionary
+     * Get Admin-managed keyword -> URL link rules (seeded from built-in dictionary).
+     */
+    public static function get_custom_link_rules($active_only = false) {
+        $rules = get_option(self::CUSTOM_LINKS_OPTION, null);
+        if (!is_array($rules) || empty($rules)) {
+            $seeded = [];
+            foreach (self::get_tool_dictionary() as $idx => $entry) {
+                $id = 'rule_' . ($idx + 1);
+                $seeded[$id] = [
+                    'id'       => $id,
+                    'title'    => $entry['title'],
+                    'url'      => $entry['url'],
+                    'keywords' => $entry['keywords'],
+                    'active'   => 1,
+                ];
+            }
+            $rules = $seeded;
+            update_option(self::CUSTOM_LINKS_OPTION, $rules);
+        }
+
+        if ($active_only) {
+            return array_values(array_filter($rules, function ($r) {
+                return !empty($r['active']) && !empty($r['url']) && !empty($r['keywords']);
+            }));
+        }
+
+        return $rules;
+    }
+
+    /**
+     * Save or update a keyword -> URL link rule.
+     */
+    public static function save_custom_link_rule($data) {
+        $rules = self::get_custom_link_rules(false);
+        $id = sanitize_key($data['rule_id'] ?? '');
+        if (empty($id)) {
+            $id = 'rule_' . time() . '_' . wp_rand(10, 99);
+        }
+
+        $kw_raw = $data['keywords'] ?? '';
+        $keywords = is_array($kw_raw) ? $kw_raw : array_filter(array_map('trim', explode(',', (string)$kw_raw)));
+
+        $rules[$id] = [
+            'id'       => $id,
+            'title'    => sanitize_text_field(trim($data['title'] ?? 'Link Rule')),
+            'url'      => esc_url_raw(trim($data['url'] ?? '')),
+            'keywords' => array_values(array_map('sanitize_text_field', $keywords)),
+            'active'   => !empty($data['active']) ? 1 : 0,
+        ];
+
+        update_option(self::CUSTOM_LINKS_OPTION, $rules);
+        return $rules[$id];
+    }
+
+    /**
+     * Delete a keyword -> URL link rule.
+     */
+    public static function delete_custom_link_rule($id) {
+        $id = sanitize_key($id);
+        $rules = self::get_custom_link_rules(false);
+        if (isset($rules[$id])) {
+            unset($rules[$id]);
+            update_option(self::CUSTOM_LINKS_OPTION, $rules);
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Get Admin-managed Product / Service CTA Cards (seeded with editable examples).
+     */
+    public static function get_cta_cards($active_only = false) {
+        $cards = get_option(self::CTA_CARDS_OPTION, null);
+        if (!is_array($cards)) {
+            $base = rtrim(home_url(), '/');
+            $cards = [
+                'cta_kundali_report' => [
+                    'id'          => 'cta_kundali_report',
+                    'title'       => 'Detailed Kundali Predictions Report',
+                    'subtitle'    => 'Complete 10-year Dasha, career, marriage & Dosha PDF analysis.',
+                    'price_label' => '₹499',
+                    'image_url'   => '',
+                    'button_text' => 'Get Report →',
+                    'button_url'  => $base . '/kundali-details/?ku_type=kundali-details-report',
+                    'keywords'    => ['Detailed Kundali', 'full chart', 'कुंडली रिपोर्ट', 'Mangal Dosha'],
+                    'active'      => 0,
+                ],
+                'cta_gun_milan' => [
+                    'id'          => 'cta_gun_milan',
+                    'title'       => 'Kundli Matchmaking & Gun Milan',
+                    'subtitle'    => '36-point Ashtakoot + Mangal Dosha compatibility verification.',
+                    'price_label' => 'Free Check',
+                    'image_url'   => '',
+                    'button_text' => 'Check Match →',
+                    'button_url'  => $base . '/matchmaking-compatibility-check/',
+                    'keywords'    => ['Kundli Milan', 'Gun Milan', 'arranged match', 'कुंडली मिलान'],
+                    'active'      => 0,
+                ],
+            ];
+            update_option(self::CTA_CARDS_OPTION, $cards);
+        }
+
+        if ($active_only) {
+            return array_values(array_filter($cards, function ($c) {
+                return !empty($c['active']) && !empty($c['button_url']) && !empty($c['keywords']);
+            }));
+        }
+
+        return $cards;
+    }
+
+    /**
+     * Save or update a Product / Service CTA Card.
+     */
+    public static function save_cta_card($data) {
+        $cards = self::get_cta_cards(false);
+        $id = sanitize_key($data['cta_id'] ?? '');
+        if (empty($id)) {
+            $id = 'cta_' . time() . '_' . wp_rand(10, 99);
+        }
+
+        $kw_raw = $data['keywords'] ?? '';
+        $keywords = is_array($kw_raw) ? $kw_raw : array_filter(array_map('trim', explode(',', (string)$kw_raw)));
+
+        $cards[$id] = [
+            'id'          => $id,
+            'title'       => sanitize_text_field(trim($data['title'] ?? 'Recommended Service')),
+            'subtitle'    => sanitize_text_field(trim($data['subtitle'] ?? '')),
+            'price_label' => sanitize_text_field(trim($data['price_label'] ?? '')),
+            'image_url'   => esc_url_raw(trim($data['image_url'] ?? '')),
+            'button_text' => sanitize_text_field(trim($data['button_text'] ?? 'Explore →')),
+            'button_url'  => esc_url_raw(trim($data['button_url'] ?? '')),
+            'keywords'    => array_values(array_map('sanitize_text_field', $keywords)),
+            'active'      => !empty($data['active']) ? 1 : 0,
+        ];
+
+        update_option(self::CTA_CARDS_OPTION, $cards);
+        return $cards[$id];
+    }
+
+    /**
+     * Delete a Product / Service CTA Card.
+     */
+    public static function delete_cta_card($id) {
+        $id = sanitize_key($id);
+        $cards = self::get_cta_cards(false);
+        if (isset($cards[$id])) {
+            unset($cards[$id]);
+            update_option(self::CTA_CARDS_OPTION, $cards);
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Match up to $max_cards Product / Service CTA Cards against reply text + user query.
+     */
+    public static function get_matching_cta_cards($reply_text, $user_message = '', $max_cards = 2) {
+        $active_cards = self::get_cta_cards(true);
+        if (empty($active_cards)) {
+            return [];
+        }
+
+        $clean_reply = preg_replace('/<<<QUICK_CHIPS:.*?>>>/s', '', (string)$reply_text);
+        $haystack = mb_strtolower(trim($clean_reply . ' ' . $user_message), 'UTF-8');
+        if (empty($haystack)) {
+            return [];
+        }
+
+        $matched = [];
+        foreach ($active_cards as $card) {
+            foreach ($card['keywords'] as $kw) {
+                $kw_clean = mb_strtolower(trim($kw), 'UTF-8');
+                if (mb_strlen($kw_clean) >= 2 && mb_strpos($haystack, $kw_clean) !== false) {
+                    $matched[] = [
+                        'id'          => $card['id'],
+                        'title'       => $card['title'],
+                        'subtitle'    => $card['subtitle'],
+                        'price_label' => $card['price_label'],
+                        'image_url'   => $card['image_url'],
+                        'button_text' => $card['button_text'],
+                        'button_url'  => $card['button_url'],
+                    ];
+                    break;
+                }
+            }
+            if (count($matched) >= $max_cards) {
+                break;
+            }
+        }
+
+        return $matched;
+    }
+
+    /**
+     * Core Astrological Calculators & Tools Dictionary (Default Seed)
      */
     public static function get_tool_dictionary() {
         $base_url = rtrim(home_url(), '/');

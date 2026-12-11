@@ -212,40 +212,47 @@ class Niyati_Storage {
     /**
      * Get active chat file path for a user
      */
-    protected static function get_chat_file_path($user_id) {
+    protected static function get_chat_file_path($user_id, $astrologer_id = 'niyati') {
         $dir = self::get_sub_dir(self::CHATS_FOLDER);
-        return trailingslashit($dir) . 'user_' . absint($user_id) . '.json';
+        $clean_astro = sanitize_key($astrologer_id ?: 'niyati');
+        if ($clean_astro === 'niyati' || empty($clean_astro)) {
+            return trailingslashit($dir) . 'user_' . absint($user_id) . '.json';
+        }
+        return trailingslashit($dir) . 'user_' . absint($user_id) . '__' . $clean_astro . '.json';
     }
 
     /**
-     * Load active chat conversation for a user
+     * Load active chat conversation for a user and astrologer
      *
      * @param int $user_id
+     * @param string $astrologer_id
      * @return array [success => bool, messages => array, chart_token => string, updated_at => int]
      */
-    public static function get_active_chat($user_id) {
+    public static function get_active_chat($user_id, $astrologer_id = 'niyati') {
         $user_id = absint($user_id);
+        $astrologer_id = sanitize_key($astrologer_id ?: 'niyati');
         if ($user_id <= 0) {
-            return ['success' => false, 'messages' => [], 'chart_token' => ''];
+            return ['success' => false, 'messages' => [], 'chart_token' => '', 'astrologer_id' => $astrologer_id];
         }
 
-        $file = self::get_chat_file_path($user_id);
+        $file = self::get_chat_file_path($user_id, $astrologer_id);
         if (!file_exists($file)) {
-            return ['success' => false, 'messages' => [], 'chart_token' => ''];
+            return ['success' => false, 'messages' => [], 'chart_token' => '', 'astrologer_id' => $astrologer_id];
         }
 
         $raw = @file_get_contents($file);
         if (!$raw) {
-            return ['success' => false, 'messages' => [], 'chart_token' => ''];
+            return ['success' => false, 'messages' => [], 'chart_token' => '', 'astrologer_id' => $astrologer_id];
         }
 
         $json = json_decode($raw, true);
         if (!is_array($json)) {
-            return ['success' => false, 'messages' => [], 'chart_token' => ''];
+            return ['success' => false, 'messages' => [], 'chart_token' => '', 'astrologer_id' => $astrologer_id];
         }
 
         return [
             'success'             => true,
+            'astrologer_id'       => $json['astrologer_id'] ?? $astrologer_id,
             'messages'            => $json['messages'] ?? [],
             'chart_token'         => $json['chart_token'] ?? '',
             'active_profile_hash' => $json['active_profile_hash'] ?? '',
@@ -257,15 +264,18 @@ class Niyati_Storage {
     /**
      * Initialize or update active chat metadata (e.g. when Kundli is calculated or greeting sent)
      */
-    public static function set_active_chat_session($user_id, $chart_token, $profile_hash = '', $profile_name = '', $initial_greeting = '') {
+    public static function set_active_chat_session($user_id, $chart_token, $profile_hash = '', $profile_name = '', $initial_greeting = '', $astrologer_id = 'niyati', $astrologer_name = 'Niyati') {
         $user_id = absint($user_id);
+        $astrologer_id = sanitize_key($astrologer_id ?: 'niyati');
         if ($user_id <= 0) {
             return false;
         }
 
-        $file = self::get_chat_file_path($user_id);
+        $file = self::get_chat_file_path($user_id, $astrologer_id);
         $data = [
             'user_id'             => $user_id,
+            'astrologer_id'       => $astrologer_id,
+            'astrologer_name'     => sanitize_text_field($astrologer_name ?: 'Niyati'),
             'chart_token'         => $chart_token,
             'active_profile_hash' => $profile_hash,
             'active_profile_name' => $profile_name,
@@ -286,26 +296,29 @@ class Niyati_Storage {
     }
 
     /**
-     * Append user prompt and Gemini reply to user's active chat file
+     * Append user prompt and Gemini reply to user's active chat file for a specific astrologer
      *
      * @param int $user_id
      * @param string $user_message
      * @param string $bot_reply
      * @param array $extra_meta
+     * @param string $astrologer_id
      * @return bool
      */
-    public static function append_chat_turn($user_id, $user_message, $bot_reply, $extra_meta = []) {
+    public static function append_chat_turn($user_id, $user_message, $bot_reply, $extra_meta = [], $astrologer_id = 'niyati') {
         $user_id = absint($user_id);
+        $astrologer_id = sanitize_key($astrologer_id ?: ($extra_meta['astrologer_id'] ?? 'niyati'));
         if ($user_id <= 0) {
             return false;
         }
 
-        $file = self::get_chat_file_path($user_id);
+        $file = self::get_chat_file_path($user_id, $astrologer_id);
         $data = [
-            'user_id'    => $user_id,
-            'created_at' => time(),
-            'updated_at' => time(),
-            'messages'   => []
+            'user_id'       => $user_id,
+            'astrologer_id' => $astrologer_id,
+            'created_at'    => time(),
+            'updated_at'    => time(),
+            'messages'      => []
         ];
 
         if (file_exists($file)) {
@@ -316,6 +329,10 @@ class Niyati_Storage {
                     $data = $existing;
                 }
             }
+        }
+        $data['astrologer_id'] = $astrologer_id;
+        if (!empty($extra_meta['astrologer_name'])) {
+            $data['astrologer_name'] = sanitize_text_field($extra_meta['astrologer_name']);
         }
 
         $now = time();
@@ -340,6 +357,9 @@ class Niyati_Storage {
             if (!empty($extra_meta['order_btn'])) {
                 $model_turn['order_btn'] = $extra_meta['order_btn'];
             }
+            if (!empty($extra_meta['cta_cards']) && is_array($extra_meta['cta_cards'])) {
+                $model_turn['cta_cards'] = $extra_meta['cta_cards'];
+            }
             if (!empty($extra_meta['is_voice'])) {
                 $model_turn['is_voice']       = true;
                 $model_turn['audio_url']      = $extra_meta['audio_url'] ?? '';
@@ -358,6 +378,43 @@ class Niyati_Storage {
         return (bool) @file_put_contents($file, json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE), LOCK_EX);
     }
 
+    /**
+     * Attach synthesized audio URL to an existing model message in chat history (so replays are free).
+     */
+    public static function attach_audio_to_turn($user_id, $astrologer_id, $text_snippet, $audio_url, $audio_duration = 20) {
+        $user_id = absint($user_id);
+        if ($user_id <= 0 || empty($audio_url)) {
+            return false;
+        }
+        $file = self::get_chat_file_path($user_id, $astrologer_id);
+        if (!file_exists($file)) {
+            return false;
+        }
+        $data = json_decode(@file_get_contents($file), true);
+        if (!is_array($data) || empty($data['messages'])) {
+            return false;
+        }
+        $needle = mb_substr(trim(preg_replace('/[*_#`\[\]]/', '', (string)$text_snippet)), 0, 50, 'UTF-8');
+        $updated = false;
+        for ($i = count($data['messages']) - 1; $i >= 0; $i--) {
+            if (($data['messages'][$i]['role'] ?? '') === 'model') {
+                $msg_clean = trim(preg_replace('/[*_#`\[\]]/', '', (string)($data['messages'][$i]['text'] ?? '')));
+                if (!empty($needle) && mb_strpos($msg_clean, $needle) !== false) {
+                    $data['messages'][$i]['is_voice'] = true;
+                    $data['messages'][$i]['audio_url'] = $audio_url;
+                    $data['messages'][$i]['audio_duration'] = intval($audio_duration);
+                    $updated = true;
+                    break;
+                }
+            }
+        }
+        if ($updated) {
+            $data['updated_at'] = time();
+            @file_put_contents($file, json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE), LOCK_EX);
+        }
+        return $updated;
+    }
+
     /* =========================================================================
      * 3. CHAT ARCHIVING & COMPRESSION LIFECYCLE (Gzip .json.gz)
      * ========================================================================= */
@@ -366,15 +423,17 @@ class Niyati_Storage {
      * Archive an active chat session to a compressed .json.gz file and reset active session
      *
      * @param int $user_id
+     * @param string $astrologer_id
      * @return string|false Return archive file path if created, false on error
      */
-    public static function archive_active_chat($user_id) {
+    public static function archive_active_chat($user_id, $astrologer_id = 'niyati') {
         $user_id = absint($user_id);
+        $astrologer_id = sanitize_key($astrologer_id ?: 'niyati');
         if ($user_id <= 0) {
             return false;
         }
 
-        $file = self::get_chat_file_path($user_id);
+        $file = self::get_chat_file_path($user_id, $astrologer_id);
         if (!file_exists($file)) {
             return false;
         }
@@ -398,7 +457,7 @@ class Niyati_Storage {
         }
 
         $timestamp = date('Ymd_His');
-        $archive_file = trailingslashit($year_month_dir) . "user_{$user_id}_{$timestamp}.json.gz";
+        $archive_file = trailingslashit($year_month_dir) . "user_{$user_id}_{$astrologer_id}_{$timestamp}.json.gz";
 
         // Compress using level 9 Gzip
         $compressed = gzencode($raw, 9);
@@ -522,15 +581,17 @@ class Niyati_Storage {
             $profile_name = sanitize_text_field($data['active_profile_name'] ?? '');
 
             $archives[] = [
-                'session_id'     => base64_encode($rel_path),
-                'file_name'      => $filename,
-                'created_at'     => $created_at,
-                'updated_at'     => $updated_at,
-                'date_formatted' => date_i18n('d M Y, h:i A', $created_at),
-                'profile_name'   => $profile_name ?: __('Self', 'niyati-ai-astrology-chat'),
-                'total_messages' => count($messages),
-                'question_count' => count($user_messages),
-                'preview'        => $preview,
+                'session_id'      => base64_encode($rel_path),
+                'file_name'       => $filename,
+                'astrologer_id'   => sanitize_key($data['astrologer_id'] ?? 'niyati'),
+                'astrologer_name' => sanitize_text_field($data['astrologer_name'] ?? 'Niyati'),
+                'created_at'      => $created_at,
+                'updated_at'      => $updated_at,
+                'date_formatted'  => date_i18n('d M Y, h:i A', $created_at),
+                'profile_name'    => $profile_name ?: __('Self', 'niyati-ai-astrology-chat'),
+                'total_messages'  => count($messages),
+                'question_count'  => count($user_messages),
+                'preview'         => $preview,
             ];
         }
 

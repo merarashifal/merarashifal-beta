@@ -1,6 +1,6 @@
 <?php
 /**
- * VedicAstroAPI Integration Engine for Niyati
+ * AstroAllAPI Integration Engine for Niyati
  * Computes planetary positions, current Vimshottari Mahadasha/Antardasha,
  * Manglik dosha, and Sade Sati status.
  */
@@ -11,28 +11,28 @@ if (!defined('ABSPATH')) {
 
 class Niyati_Vedic_API {
 
-    const BASE_URL = 'https://api.vedicastroapi.com/v3-json/';
+    const BASE_URL = 'https://api.astroallapi.com/v3-json/';
 
     /**
-     * Get VedicAstroAPI key
+     * Get AstroAllAPI key
      */
     public static function get_api_key() {
-        if (defined('VEDICASTRO_API_KEY') && !empty(VEDICASTRO_API_KEY)) {
-            return trim(VEDICASTRO_API_KEY);
+        if (defined('ASTROALL_API_KEY') && !empty(ASTROALL_API_KEY)) {
+            return trim(ASTROALL_API_KEY);
         }
-        if (defined('MR_VEDIC_API_KEY') && !empty(MR_VEDIC_API_KEY)) {
-            return trim(MR_VEDIC_API_KEY);
+        if (defined('MR_ASTRO_API_KEY') && !empty(MR_ASTRO_API_KEY)) {
+            return trim(MR_ASTRO_API_KEY);
         }
         return '';
     }
 
     /**
-     * Test connection to VedicAstroAPI
+     * Test connection to AstroAllAPI
      */
     public static function test_connection($api_key = null) {
         $key = $api_key ?: self::get_api_key();
         if (empty($key)) {
-            return ['success' => false, 'message' => 'VedicAstroAPI Key is missing.'];
+            return ['success' => false, 'message' => 'AstroAllAPI Key is missing.'];
         }
 
         $url = add_query_arg([
@@ -57,7 +57,7 @@ class Niyati_Vedic_API {
         if ($code === 200 && (isset($json['status']) && $json['status'] == 200 || isset($json['response']))) {
             return [
                 'success' => true,
-                'message' => 'Successfully connected to VedicAstroAPI!',
+                'message' => 'Successfully connected to AstroAllAPI!',
                 'sample'  => 'Planets retrieved successfully'
             ];
         }
@@ -82,7 +82,7 @@ class Niyati_Vedic_API {
         $tz      = floatval($birth_data['tz'] ?? 5.5);
         $lang    = sanitize_text_field($birth_data['lang'] ?? 'hi');
 
-        // Normalize DOB for VedicAstroAPI (requires DD/MM/YYYY)
+        // Normalize DOB for AstroAllAPI (requires DD/MM/YYYY)
         $api_dob = $raw_dob;
         if (strpos($api_dob, '-') !== false) {
             $parts = explode('-', $api_dob);
@@ -152,7 +152,7 @@ class Niyati_Vedic_API {
         $nakshatra      = $planets_raw['nakshatra'] ?? '';
         $clean_planets  = [];
 
-        // In VedicAstroAPI planet-details:
+        // In AstroAllAPI planet-details:
         // index '0' is Ascendant (Lagna)
         // index '1' is Sun
         // index '2' is Moon

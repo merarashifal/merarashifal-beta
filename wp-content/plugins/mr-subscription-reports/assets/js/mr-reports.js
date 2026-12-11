@@ -525,29 +525,9 @@
             openDetailsModal(activeReportSlug, activeItemName);
         });
 
-        // Helper: Open Birth Details Modal with Dynamic Fields
+        // Helper: Open Birth Details Modal with Dynamic Fields (Zero Friction Guest-First)
         window.openDetailsModal = function(slug, title) {
             var isFree = (slug === 'yearly_horoscope_vedic' || slug === 'yearly_horoscope_snapshot');
-            var isLoggedIn = (typeof mr_reports_vars !== 'undefined' && mr_reports_vars.is_logged_in) ||
-                             (typeof mr_razorpay_vars !== 'undefined' && mr_razorpay_vars.is_logged_in);
-
-            if (!isLoggedIn) {
-                var returnUrl = window.location.href;
-                document.cookie = "mr_login_return_url=" + encodeURIComponent(returnUrl) + "; path=/; max-age=86400; SameSite=Lax";
-                var baseAccount = (typeof mr_reports_vars !== 'undefined' && mr_reports_vars.account_url) || '/my-account/';
-                var sep = (baseAccount.indexOf('?') !== -1) ? '&' : '?';
-                var loginUrl = baseAccount + sep + 'redirect_to=' + encodeURIComponent(returnUrl);
-
-                if (window.mrNotify && typeof window.mrNotify.auth === 'function') {
-                    window.mrNotify.auth({
-                        primaryUrl: loginUrl,
-                        message: 'Please sign in to order or generate your personalized ' + (title ? title.replace(/^Generate\s+/i, '') : 'report') + '.'
-                    });
-                } else {
-                    window.location.href = loginUrl;
-                }
-                return;
-            }
 
             activeReportSlug = slug;
             activeItemName   = title;
@@ -558,6 +538,19 @@
             // Clear previous errors & error highlights
             $('#mr-modal-error-box').hide().find('.mr-error-text').text('');
             $('#mr-birth-details-form input, #mr-birth-details-form select').removeClass('mr-input-error');
+            $('.mr-dpdp-modal-wrap').css('border-color', '#E8DCCF');
+            $('#mr_form_open_ts').val(Math.floor(Date.now() / 1000));
+
+            // DPDP Consent Checkbox: Show ONLY for unauthenticated guests
+            var isUserLoggedIn = (typeof mr_reports_vars !== 'undefined' && mr_reports_vars.is_logged_in) ||
+                                 (typeof mr_razorpay_vars !== 'undefined' && mr_razorpay_vars.is_logged_in);
+            if (isUserLoggedIn) {
+                $('.mr-dpdp-modal-wrap').hide();
+                $('#mr_modal_dpdp_consent').prop('required', false).prop('checked', true);
+            } else {
+                $('.mr-dpdp-modal-wrap').show();
+                $('#mr_modal_dpdp_consent').prop('required', true).prop('checked', false);
+            }
 
             if (slug === 'kundli_matching' || slug === 'kundali-and-gun-matching-report') {
                 $('#mr-matching-fields').show();
@@ -965,62 +958,90 @@
                 setTimeout(function() { progressBar.css('width', '55%'); }, 900);
                 setTimeout(function() { progressBar.css('width', '80%'); }, 2000);
 
-                $.ajax({
-                    url: mr_reports_vars.ajax_url,
-                    type: 'POST',
-                    data: formData,
-                    processData: false,
-                    contentType: false,
-                    dataType: 'json',
-                    success: function(response) {
-                        if (response.success) {
-                            var pdfUrl = response.data.pdf_url;
-                            self.completedReports[report.slug] = pdfUrl;
-                            self.inFlightReport = null;
+                function sendQueueRequest(retried) {
+                    if (typeof mr_reports_vars !== 'undefined' && mr_reports_vars.nonce) {
+                        formData.set('nonce', mr_reports_vars.nonce);
+                    }
+                    $.ajax({
+                        url: mr_reports_vars.ajax_url,
+                        type: 'POST',
+                        data: formData,
+                        processData: false,
+                        contentType: false,
+                        dataType: 'json',
+                        success: function(response) {
+                            if (response.success) {
+                                var pdfUrl = response.data.pdf_url;
+                                self.completedReports[report.slug] = pdfUrl;
+                                self.inFlightReport = null;
 
-                            progressBar.css('width', '100%');
-                            $('#mr-banner-spinner').hide();
-                            $('#mr-banner-check-icon').show();
-                            $('#mr-banner-pill').addClass('ready').text('Ready');
-                            progressStatus.html('<strong style="color:#2CB67D;">' + rName + ' Ready!</strong> Download below.');
-                            btnGoReport.removeClass('mr-btn-banner-retry').prop('disabled', false).html('<span>Go To Report</span> <i class="fa-solid fa-arrow-up-right-from-square"></i>').data('url', pdfUrl);
+                                progressBar.css('width', '100%');
+                                $('#mr-banner-spinner').hide();
+                                $('#mr-banner-check-icon').show();
+                                $('#mr-banner-pill').addClass('ready').text('Ready');
+                                progressStatus.html('<strong style="color:#2CB67D;">' + rName + ' Ready!</strong> Download below.');
+                                btnGoReport.removeClass('mr-btn-banner-retry').prop('disabled', false).html('<span>Go To Report</span> <i class="fa-solid fa-arrow-up-right-from-square"></i>').data('url', pdfUrl);
 
-                            var downloadBtnHtml = '<a href="' + pdfUrl + '" target="_blank" class="mr-btn-pay" style="width:auto; padding:9px 18px; font-size:12px; background:#059669; text-decoration:none; display:inline-flex; align-items:center; gap:6px; color:#fff; border-radius:8px; font-weight:700;"><i class="fa-solid fa-file-pdf"></i> View / Download PDF</a>';
-                            self.updateCardState(report.slug, 'ready', '\uD83D\uDFE2 Ready! Generated successfully.', downloadBtnHtml);
+                                var downloadBtnHtml = '<a href="' + pdfUrl + '" target="_blank" class="mr-btn-pay" style="width:auto; padding:9px 18px; font-size:12px; background:#059669; text-decoration:none; display:inline-flex; align-items:center; gap:6px; color:#fff; border-radius:8px; font-weight:700;"><i class="fa-solid fa-file-pdf"></i> View / Download PDF</a>';
+                                self.updateCardState(report.slug, 'ready', '\uD83D\uDFE2 Ready! Generated successfully.', downloadBtnHtml);
 
-                            if (window.mrNotify && typeof window.mrNotify.toast === 'function') {
-                                window.mrNotify.toast(rName + ' is ready!', 'success');
-                            }
-
-                            // Check if all reports in bundle are completed
-                            var allCompleted = true;
-                            for (var k = 0; k < self.reports.length; k++) {
-                                if (!self.completedReports[self.reports[k].slug]) {
-                                    allCompleted = false;
-                                    break;
+                                if (window.mrNotify && typeof window.mrNotify.toast === 'function') {
+                                    window.mrNotify.toast(rName + ' is ready!', 'success');
                                 }
-                            }
 
-                            if (allCompleted) {
-                                var succBanner = $('#mr-checkout-success-view');
-                                if (succBanner.length) {
-                                    var lead = succBanner.find('.mr-success-lead');
-                                    if (lead.length) {
-                                        lead.html('<span style="color:#059669; font-weight:700;">All package reports have been generated successfully!</span>');
+                                // Check if all reports in bundle are completed
+                                var allCompleted = true;
+                                for (var k = 0; k < self.reports.length; k++) {
+                                    if (!self.completedReports[self.reports[k].slug]) {
+                                        allCompleted = false;
+                                        break;
                                     }
                                 }
+
+                                if (allCompleted) {
+                                    var succBanner = $('#mr-checkout-success-view');
+                                    if (succBanner.length) {
+                                        var lead = succBanner.find('.mr-success-lead');
+                                        if (lead.length) {
+                                            lead.html('<span style="color:#059669; font-weight:700;">All package reports have been generated successfully!</span>');
+                                        }
+                                    }
+                                }
+                            } else {
+                                self.inFlightReport = null;
+                                var errMessage = (response.data && response.data.message) ? response.data.message : 'Generation failed.';
+                                self.updateCardState(report.slug, 'error', '<strong style="color:#ef4444;">Error: ' + errMessage + '</strong>', '<button type="button" class="mr-btn-pay mr-btn-queue-action" data-slug="' + report.slug + '" data-title="' + report.name + '" data-index="' + stepIndex + '" style="background:#DC2626;"><i class="fa-solid fa-rotate-right"></i> Retry</button>');
                             }
-                        } else {
+                        },
+                        error: function(xhr) {
+                            if (xhr && xhr.status === 403 && !retried) {
+                                $.post(mr_reports_vars.ajax_url, { action: 'mr_refresh_nonce' }, function(nRes) {
+                                    if (nRes && nRes.success && nRes.data && nRes.data.nonce) {
+                                        mr_reports_vars.nonce = nRes.data.nonce;
+                                        mr_reports_vars.is_logged_in = !!nRes.data.is_logged_in;
+                                        formData.set('nonce', nRes.data.nonce);
+                                        sendQueueRequest(true);
+                                        return;
+                                    }
+                                    self.inFlightReport = null;
+                                    self.updateCardState(report.slug, 'error', '<strong style="color:#ef4444;">Session expired. Please retry.</strong>', '<button type="button" class="mr-btn-pay mr-btn-queue-action" data-slug="' + report.slug + '" data-title="' + report.name + '" data-index="' + stepIndex + '" style="background:#DC2626;"><i class="fa-solid fa-rotate-right"></i> Retry</button>');
+                                }, 'json').fail(function() {
+                                    self.inFlightReport = null;
+                                    self.updateCardState(report.slug, 'error', '<strong style="color:#ef4444;">Server error during generation.</strong>', '<button type="button" class="mr-btn-pay mr-btn-queue-action" data-slug="' + report.slug + '" data-title="' + report.name + '" data-index="' + stepIndex + '" style="background:#DC2626;"><i class="fa-solid fa-rotate-right"></i> Retry</button>');
+                                });
+                                return;
+                            }
                             self.inFlightReport = null;
-                            var errMessage = (response.data && response.data.message) ? response.data.message : 'Generation failed.';
-                            self.updateCardState(report.slug, 'error', '<strong style="color:#ef4444;">Error: ' + errMessage + '</strong>', '<button type="button" class="mr-btn-pay mr-btn-queue-action" data-slug="' + report.slug + '" data-title="' + report.name + '" data-index="' + stepIndex + '" style="background:#DC2626;"><i class="fa-solid fa-rotate-right"></i> Retry</button>');
+                            var serverMsg = 'Server error during generation.';
+                            if (xhr && xhr.responseJSON && xhr.responseJSON.data && xhr.responseJSON.data.message) {
+                                serverMsg = xhr.responseJSON.data.message;
+                            }
+                            self.updateCardState(report.slug, 'error', '<strong style="color:#ef4444;">' + serverMsg + '</strong>', '<button type="button" class="mr-btn-pay mr-btn-queue-action" data-slug="' + report.slug + '" data-title="' + report.name + '" data-index="' + stepIndex + '" style="background:#DC2626;"><i class="fa-solid fa-rotate-right"></i> Retry</button>');
                         }
-                    },
-                    error: function() {
-                        self.inFlightReport = null;
-                        self.updateCardState(report.slug, 'error', '<strong style="color:#ef4444;">Server error during generation.</strong>', '<button type="button" class="mr-btn-pay mr-btn-queue-action" data-slug="' + report.slug + '" data-title="' + report.name + '" data-index="' + stepIndex + '" style="background:#DC2626;"><i class="fa-solid fa-rotate-right"></i> Retry</button>');
-                    }
-                });
+                    });
+                }
+
+                sendQueueRequest(false);
             }
         };
 
@@ -1340,35 +1361,16 @@
                 return;
             }
 
-            var isLoggedIn = (typeof mr_reports_vars !== 'undefined' && mr_reports_vars.is_logged_in) ||
-                             (typeof mr_razorpay_vars !== 'undefined' && mr_razorpay_vars.is_logged_in);
-
-            if (!isLoggedIn) {
-                var returnUrl = window.location.href;
-                document.cookie = "mr_login_return_url=" + encodeURIComponent(returnUrl) + "; path=/; max-age=86400; SameSite=Lax";
-                var baseAccount = (typeof mr_reports_vars !== 'undefined' && mr_reports_vars.account_url) || '/my-account/';
-                var sep = (baseAccount.indexOf('?') !== -1) ? '&' : '?';
-                var loginUrl = baseAccount + sep + 'redirect_to=' + encodeURIComponent(returnUrl);
-
-                if (window.mrNotify && typeof window.mrNotify.auth === 'function') {
-                    window.mrNotify.auth({
-                        primaryUrl: loginUrl,
-                        message: 'Sign in to your sacred MeraRashifal account to explore and generate your personalized Vedic reports and unlock life-changing cosmic insights.'
-                    });
-                } else {
-                    window.location.href = loginUrl;
-                }
-                return;
-            }
-
+            var isFree = (slug === 'yearly_horoscope_vedic' || slug === 'yearly_horoscope_snapshot');
             if (isFree && typeof window.openDetailsModal === 'function') {
                 window.openDetailsModal(slug, title);
                 return;
             }
 
-            // If logged in, navigate to catalog or report landing page
-            var catUrl = (typeof mr_reports_vars !== 'undefined' && mr_reports_vars.catalog_url) ? mr_reports_vars.catalog_url : '/reports/';
-            window.location.href = catUrl;
+            // Zero Friction Guest Checkout: direct straight to checkout
+            var checkoutBase = (typeof mr_reports_vars !== 'undefined' && mr_reports_vars.checkout_url) ? mr_reports_vars.checkout_url : '/checkout/';
+            var sep = (checkoutBase.indexOf('?') !== -1) ? '&' : '?';
+            window.location.href = checkoutBase + sep + 'report=' + encodeURIComponent(slug);
         });
 
         function closeDetailsModal() {
@@ -1482,7 +1484,16 @@
                 }
             }
 
-            // If validation errors exist, display banner in modal, scroll to first error, and DO NOT close modal!
+            // Validate Mandatory DPDP Act 2023 Consent & Age 18+ Affirmation
+            var isUserAuth = (typeof mr_reports_vars !== 'undefined' && mr_reports_vars.is_logged_in);
+            var dpdpChecked = $('#mr_modal_dpdp_consent').is(':checked');
+            if (!isUserAuth && !dpdpChecked) {
+                errors.push("Please confirm you are 18+ and give consent to create your account and process your birth chart as per the Privacy Policy.");
+                $('.mr-dpdp-modal-wrap').css('border-color', '#DC2626');
+                if (!firstErrorField) firstErrorField = $('#mr_modal_dpdp_consent');
+            } else {
+                $('.mr-dpdp-modal-wrap').css('border-color', '#E8DCCF');
+            }
             if (errors.length > 0) {
                 var errorNotice = (reportSlug === 'kundli_matching' || reportSlug === 'kundali-and-gun-matching-report')
                     ? "Please fill in all birth details for both the Boy and Girl to generate your 36 Gun Milan report."
@@ -1587,106 +1598,127 @@
             }, 2000);
 
             // 4. AJAX call to generate report with multipart/form-data support
-            $.ajax({
-                url: mr_reports_vars.ajax_url,
-                type: 'POST',
-                data: formData,
-                processData: false,
-                contentType: false,
-                dataType: 'json',
-                success: function(response) {
-                    if (response.success) {
-                        setTimeout(function() {
-                            progressBar.css('width', '100%');
-                            $('#mr-banner-spinner').hide();
-                            $('#mr-banner-check-icon').show();
-                            $('#mr-banner-pill').addClass('ready').text('Ready');
-                            progressStatus.html('<strong style="color:#2CB67D;">Report ready!</strong> Click Go To Report to view or download.');
-                            btnGoReport.removeClass('mr-btn-banner-retry').prop('disabled', false).html('<span>Go To Report</span> <i class="fa-solid fa-arrow-up-right-from-square"></i>').data('url', response.data.pdf_url);
+            function sendGenerateRequest(retried) {
+                $.ajax({
+                    url: mr_reports_vars.ajax_url,
+                    type: 'POST',
+                    data: formData,
+                    processData: false,
+                    contentType: false,
+                    dataType: 'json',
+                    success: function(response) {
+                        if (response.success) {
+                            setTimeout(function() {
+                                progressBar.css('width', '100%');
+                                $('#mr-banner-spinner').hide();
+                                $('#mr-banner-check-icon').show();
+                                $('#mr-banner-pill').addClass('ready').text('Ready');
+                                progressStatus.html('<strong style="color:#2CB67D;">Report ready!</strong> Click Go To Report to view or download.');
+                                btnGoReport.removeClass('mr-btn-banner-retry').prop('disabled', false).html('<span>Go To Report</span> <i class="fa-solid fa-arrow-up-right-from-square"></i>').data('url', response.data.pdf_url);
 
-                            // Update active state in localStorage to ready
-                            activeGen.status = 'ready';
-                            activeGen.pdf_url = response.data.pdf_url;
-                            activeGen.report_id = response.data.report_id;
+                                // Update active state in localStorage to ready
+                                activeGen.status = 'ready';
+                                activeGen.pdf_url = response.data.pdf_url;
+                                activeGen.report_id = response.data.report_id;
+                                try {
+                                    localStorage.setItem('mr_active_generation', JSON.stringify(activeGen));
+                                } catch(e) {}
+
+                                // Update token counter on card if present
+                                var card = $('.mr-alacarte-card[data-slug="' + formData.report_slug + '"]');
+                                if (card.length) {
+                                    var tag = card.find('.mr-token-tag');
+                                    var rem = response.data.remaining_tokens;
+                                    if (rem > 0) {
+                                        tag.html('<i class="fa-solid fa-ticket"></i> ' + rem + ' Token' + (rem === 1 ? '' : 's') + ' Available');
+                                    } else {
+                                        tag.remove();
+                                        card.find('.mr-btn-generate-direct').replaceWith('<button type="button" class="mr-btn-glow mr-btn-buy-alacarte" data-slug="' + formData.report_slug + '" data-title="' + activeItemName + '"><i class="fa-solid fa-cart-shopping"></i> Buy A la Carte</button>');
+                                    }
+                                }
+                            }, 2800);
+                        } else {
+                            progressBar.css('width', '100%').css('background', '#ef4444');
+                            $('#mr-banner-spinner').hide();
+                            var errMessage = (response.data && response.data.message) ? response.data.message : 'Generation failed.';
+                            progressStatus.html('<strong style="color:#ef4444;">Error: ' + errMessage + '</strong>');
+                            btnGoReport.addClass('mr-btn-banner-retry').prop('disabled', false).html('<i class="fa-solid fa-pen-to-square"></i> <span>Edit Details & Retry</span>');
                             try {
-                                localStorage.setItem('mr_active_generation', JSON.stringify(activeGen));
+                                localStorage.removeItem('mr_active_generation');
                             } catch(e) {}
 
-                            // Update token counter on card if present
-                            var card = $('.mr-alacarte-card[data-slug="' + formData.report_slug + '"]');
-                            if (card.length) {
-                                var tag = card.find('.mr-token-tag');
-                                var rem = response.data.remaining_tokens;
-                                if (rem > 0) {
-                                    tag.html('<i class="fa-solid fa-ticket"></i> ' + rem + ' Token' + (rem === 1 ? '' : 's') + ' Available');
-                                } else {
-                                    tag.remove();
-                                    card.find('.mr-btn-generate-direct').replaceWith('<button type="button" class="mr-btn-glow mr-btn-buy-alacarte" data-slug="' + formData.report_slug + '" data-title="' + activeItemName + '"><i class="fa-solid fa-cart-shopping"></i> Buy A la Carte</button>');
+                            if (response.data && response.data.code === 'auth_required' && response.data.login_url) {
+                                setTimeout(function() {
+                                    if (window.mrNotify) {
+                                        window.mrNotify.auth({
+                                            loginUrl: response.data.login_url,
+                                            message: response.data.message || 'Please sign in to order personalized Vedic reports.'
+                                        });
+                                    } else {
+                                        window.location.href = response.data.login_url;
+                                    }
+                                }, 400);
+                            } else if (response.data && (response.data.code === 'invalid_palm_image' || response.data.code === 'missing_palm_image')) {
+                                progressBanner.slideUp(150);
+                                openDetailsModal(reportSlug, activeItemName || 'Master Hast Rekha & Palmistry Report');
+                                $('#mr-modal-error-box').slideDown(150).find('.mr-error-text').text(errMessage);
+                                $('#mr-palm-upload-fields').find('> div').css('border-color', '#ef4444');
+                                var modalContent = $('#mr-details-modal .mr-modal-content');
+                                if (modalContent.length) {
+                                    modalContent.animate({
+                                        scrollTop: $('#mr-palm-upload-fields').offset().top - modalContent.offset().top + modalContent.scrollTop() - 70
+                                    }, 250);
                                 }
-                            }
-                        }, 2800);
-                    } else {
-                        progressBar.css('width', '100%').css('background', '#ef4444');
-                        $('#mr-banner-spinner').hide();
-                        var errMessage = (response.data && response.data.message) ? response.data.message : 'Generation failed.';
-                        progressStatus.html('<strong style="color:#ef4444;">Error: ' + errMessage + '</strong>');
-                        btnGoReport.addClass('mr-btn-banner-retry').prop('disabled', false).html('<i class="fa-solid fa-pen-to-square"></i> <span>Edit Details & Retry</span>');
-                        try {
-                            localStorage.removeItem('mr_active_generation');
-                        } catch(e) {}
-
-                        if (response.data && response.data.code === 'auth_required' && response.data.login_url) {
-                            setTimeout(function() {
-                                if (window.mrNotify) {
-                                    window.mrNotify.auth({
-                                        loginUrl: response.data.login_url,
-                                        message: response.data.message || 'Please sign in to order personalized Vedic reports.'
-                                    });
-                                } else {
-                                    window.location.href = response.data.login_url;
-                                }
-                            }, 400);
-                        } else if (response.data && (response.data.code === 'invalid_palm_image' || response.data.code === 'missing_palm_image')) {
-                            progressBanner.slideUp(150);
-                            openDetailsModal(reportSlug, activeItemName || 'Master Hast Rekha & Palmistry Report');
-                            $('#mr-modal-error-box').slideDown(150).find('.mr-error-text').text(errMessage);
-                            $('#mr-palm-upload-fields').find('> div').css('border-color', '#ef4444');
-                            var modalContent = $('#mr-details-modal .mr-modal-content');
-                            if (modalContent.length) {
-                                modalContent.animate({
-                                    scrollTop: $('#mr-palm-upload-fields').offset().top - modalContent.offset().top + modalContent.scrollTop() - 70
-                                }, 250);
-                            }
-                            if (window.mrNotify) {
-                                window.mrNotify.alert(
-                                    errMessage,
-                                    'Palm Verification Notice',
-                                    'warning'
-                                );
-                            }
-                        } else if (response.data && response.data.code === 'payment_required') {
-                            setTimeout(function() {
                                 if (window.mrNotify) {
                                     window.mrNotify.alert(
-                                        response.data.message || 'Payment is required to generate this personalized report.',
-                                        'Payment Required',
+                                        errMessage,
+                                        'Palm Verification Notice',
                                         'warning'
                                     );
                                 }
-                            }, 300);
+                            } else if (response.data && response.data.code === 'payment_required') {
+                                setTimeout(function() {
+                                    if (window.mrNotify) {
+                                        window.mrNotify.alert(
+                                            response.data.message || 'Payment is required to generate this personalized report.',
+                                            'Payment Required',
+                                            'warning'
+                                        );
+                                    }
+                                }, 300);
+                            }
                         }
+                    },
+                    error: function(xhr) {
+                        if (xhr && xhr.status === 403 && !retried) {
+                            $.post(mr_reports_vars.ajax_url, { action: 'mr_refresh_nonce' }, function(nRes) {
+                                if (nRes && nRes.success && nRes.data && nRes.data.nonce) {
+                                    mr_reports_vars.nonce = nRes.data.nonce;
+                                    mr_reports_vars.is_logged_in = !!nRes.data.is_logged_in;
+                                    formData.set('nonce', nRes.data.nonce);
+                                    sendGenerateRequest(true);
+                                    return;
+                                }
+                                showServerError();
+                            }, 'json').fail(showServerError);
+                            return;
+                        }
+                        showServerError();
                     }
-                },
-                error: function() {
-                    progressBar.css('width', '100%').css('background', '#ef4444');
-                    $('#mr-banner-spinner').hide();
-                    progressStatus.html('<strong style="color:#ef4444;">Server error. Please try again.</strong>');
-                    btnGoReport.addClass('mr-btn-banner-retry').prop('disabled', false).html('<i class="fa-solid fa-pen-to-square"></i> <span>Edit Details & Retry</span>');
-                    try {
-                        localStorage.removeItem('mr_active_generation');
-                    } catch(e) {}
-                }
-            });
+                });
+            }
+
+            function showServerError() {
+                progressBar.css('width', '100%').css('background', '#ef4444');
+                $('#mr-banner-spinner').hide();
+                progressStatus.html('<strong style="color:#ef4444;">Server error. Please try again.</strong>');
+                btnGoReport.addClass('mr-btn-banner-retry').prop('disabled', false).html('<i class="fa-solid fa-pen-to-square"></i> <span>Edit Details & Retry</span>');
+                try {
+                    localStorage.removeItem('mr_active_generation');
+                } catch(e) {}
+            }
+
+            sendGenerateRequest(false);
         });
 
         // Clear error highlight on user typing

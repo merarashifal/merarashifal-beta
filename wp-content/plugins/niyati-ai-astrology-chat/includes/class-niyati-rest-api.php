@@ -140,6 +140,27 @@ class Niyati_REST_API {
             'callback'            => [__CLASS__, 'handle_stream_voice_media'],
             'permission_callback' => '__return_true',
         ]);
+
+        // Switch active astrologer persona and load separate thread (reusing saved Kundli)
+        register_rest_route(self::NAMESPACE, '/switch-astrologer', [
+            'methods'             => 'GET',
+            'callback'            => [__CLASS__, 'handle_switch_astrologer'],
+            'permission_callback' => '__return_true',
+        ]);
+
+        // On-demand TTS Read-Aloud for a text reply (deducts tts_read_credits_cost)
+        register_rest_route(self::NAMESPACE, '/tts-read', [
+            'methods'             => 'POST',
+            'callback'            => [__CLASS__, 'handle_tts_read'],
+            'permission_callback' => '__return_true',
+        ]);
+
+        // Public cached voice sample endpoint for Astrologers Directory cards
+        register_rest_route(self::NAMESPACE, '/astrologer-sample', [
+            'methods'             => 'GET',
+            'callback'            => [__CLASS__, 'handle_astrologer_sample'],
+            'permission_callback' => '__return_true',
+        ]);
     }
 
     /**
@@ -235,11 +256,15 @@ class Niyati_REST_API {
 
         $packs = array_values(Niyati_Wallet::get_packs(true));
 
+        $requested_astro = sanitize_key($request->get_param('astrologer_id') ?? '');
+        $active_astro = self::resolve_astrologer($requested_astro);
+        $astro_id = $active_astro['id'];
+
         $chat_history = [];
         $saved_profiles = [];
         $active_chart_token = '';
         if ($is_logged_in && class_exists('Niyati_Storage')) {
-            $active_chat = Niyati_Storage::get_active_chat($user_id);
+            $active_chat = Niyati_Storage::get_active_chat($user_id, $astro_id);
             if (!empty($active_chat['messages'])) {
                 $chat_history = $active_chat['messages'];
             }
@@ -252,34 +277,49 @@ class Niyati_REST_API {
             }
         }
 
+        $astrologers_public = class_exists('Niyati_Astrologers') ? Niyati_Astrologers::get_public_list() : [];
+        $active_public = null;
+        foreach ($astrologers_public as $ap) {
+            if ($ap['id'] === $astro_id) {
+                $active_public = $ap;
+                break;
+            }
+        }
+        $tts_configured = (class_exists('Niyati_Google_TTS') && Niyati_Google_TTS::is_configured());
+
         return rest_ensure_response([
-            'success'            => true,
-            'bot_name'           => $settings['bot_name'],
-            'bot_title'          => $settings['bot_title'],
-            'avatar_url'         => NIYATI_PLUGIN_URL . 'assets/images/niyati-avatar.jpg',
-            'theme'              => $settings['theme_color'],
-            'welcome'            => [
+            'success'               => true,
+            'bot_name'              => $active_astro['name'] ?? $settings['bot_name'],
+            'bot_title'             => $active_astro['title'] ?? $settings['bot_title'],
+            'avatar_url'            => !empty($active_astro['icon_url']) ? $active_astro['icon_url'] : (NIYATI_PLUGIN_URL . 'assets/images/niyati-avatar.jpg'),
+            'default_astrologer_id' => 'niyati',
+            'active_astrologer_id'  => $astro_id,
+            'active_astrologer'     => $active_public,
+            'astrologers'           => $astrologers_public,
+            'tts_configured'        => $tts_configured,
+            'theme'                 => $settings['theme_color'],
+            'welcome'               => [
                 'hi'       => $settings['welcome_msg_hi'],
                 'en'       => $settings['welcome_msg_en'],
                 'hinglish' => $settings['welcome_msg_hinglish'],
             ],
-            'questions'          => $questions_by_lang,
-            'quota'              => $quota,
-            'paid_credits'       => $paid_credits,
-            'validity'           => Niyati_Wallet::get_validity_info($visitor_id, $user_id),
-            'packs'              => $packs,
-            'razorpay_key_id'    => self::get_razorpay_key_id(),
-            'razorpay_test_mode' => self::get_razorpay_mode() === 'test',
-            'visitor_id'         => $visitor_id,
-            'nonce'              => wp_create_nonce('wp_rest'),
-            'is_logged_in'       => $is_logged_in,
-            'login_url'          => wp_login_url(wp_get_referer() ?: home_url()),
-            'nudge'              => class_exists('Niyati_Nudge') ? Niyati_Nudge::get_active_nudge() : ['enabled' => false],
-            'chat_history'       => $chat_history,
-            'saved_profiles'     => $saved_profiles,
-            'active_chart_token' => $active_chart_token,
-            'checkout_url'       => class_exists('MR_Checkout') ? MR_Checkout::get_checkout_url() : home_url('/checkout/'),
-            'voice_enabled'      => defined('NIYATI_VOICE_ENABLED') && NIYATI_VOICE_ENABLED === true,
+            'questions'             => $questions_by_lang,
+            'quota'                 => $quota,
+            'paid_credits'          => $paid_credits,
+            'validity'              => Niyati_Wallet::get_validity_info($visitor_id, $user_id),
+            'packs'                 => $packs,
+            'razorpay_key_id'       => self::get_razorpay_key_id(),
+            'razorpay_test_mode'    => self::get_razorpay_mode() === 'test',
+            'visitor_id'            => $visitor_id,
+            'nonce'                 => wp_create_nonce('wp_rest'),
+            'is_logged_in'          => $is_logged_in,
+            'login_url'             => wp_login_url(wp_get_referer() ?: home_url()),
+            'nudge'                 => class_exists('Niyati_Nudge') ? Niyati_Nudge::get_active_nudge() : ['enabled' => false],
+            'chat_history'          => $chat_history,
+            'saved_profiles'        => $saved_profiles,
+            'active_chart_token'    => $active_chart_token,
+            'checkout_url'          => class_exists('MR_Checkout') ? MR_Checkout::get_checkout_url() : home_url('/checkout/'),
+            'voice_enabled'         => defined('NIYATI_VOICE_ENABLED') && NIYATI_VOICE_ENABLED === true,
         ]);
     }
 
@@ -346,7 +386,7 @@ class Niyati_REST_API {
         $profile = null;
         $profile_hash = '';
 
-        // 1. Check if user already entered this family member before (0 VedicAstroAPI cost!)
+        // 1. Check if user already entered this family member before (0 AstroAllAPI cost!)
         if (class_exists('Niyati_Storage') && $user_id > 0) {
             $profile_hash = Niyati_Storage::get_profile_hash($birth_input);
             $saved = Niyati_Storage::find_saved_kundli($user_id, $birth_input);
@@ -357,7 +397,7 @@ class Niyati_REST_API {
             }
         }
 
-        // 2. If not already saved in user's family Kundli file, call VedicAstroAPI once & save to disk
+        // 2. If not already saved in user's family Kundli file, call AstroAllAPI once & save to disk
         if (!$profile) {
             $profile = Niyati_Vedic_API::get_kundli_profile($birth_input);
             if (is_array($profile)) {
@@ -374,79 +414,25 @@ class Niyati_REST_API {
         $chart_token = 'chk_' . md5($name . '_' . $dob . '_' . $tob . '_' . $user_id);
         set_transient('niyati_sess_' . $chart_token, $profile, 30 * DAY_IN_SECONDS);
 
-        // Generate Niyati's personalized opening greeting
-        $settings = self::get_settings();
-        $bot_name = $settings['bot_name'] ?? 'Niyati';
+        // Resolve requested astrologer persona (defaults to Prime Niyati)
+        $astrologer = self::resolve_astrologer(sanitize_key($params['astrologer_id'] ?? ''));
+        $astro_id   = $astrologer['id'];
+        $astro_name = $astrologer['name'] ?? 'Niyati';
 
-        $asc = !empty($profile['ascendant']) ? $profile['ascendant'] : 'लग्न';
-        $rashi = !empty($profile['moon_sign']) ? $profile['moon_sign'] : 'राशि';
-        $dasha = !empty($profile['current_dasha']['dasha_string']) ? $profile['current_dasha']['dasha_string'] : ($profile['current_dasha']['mahadasha'] ?? '');
-
-        // Time-of-day greeting for English
         $client_time_greeting = !empty($params['time_greeting']) ? sanitize_text_field($params['time_greeting']) : '';
-        if (!empty($client_time_greeting)) {
-            $time_greeting_en = $client_time_greeting;
-        } else {
-            $hour = (int) current_time('H');
-            if ($hour >= 4 && $hour < 12) {
-                $time_greeting_en = 'Good morning';
-            } elseif ($hour >= 12 && $hour < 17) {
-                $time_greeting_en = 'Good afternoon';
-            } else {
-                $time_greeting_en = 'Good evening';
-            }
-        }
+        $greeting = self::build_chart_greeting($astrologer, $profile, $lang, $client_time_greeting);
 
-        $formatted_dasha = self::format_dasha_display($dasha, $lang);
-        $base_url = rtrim(home_url(), '/');
-        $dasha_url = $base_url . '/reports/dasha-timing-report/';
-
-        if ($lang === 'hi') {
-            $dasha_line = $formatted_dasha ? "🪐 **वर्तमान महादशा:** {$formatted_dasha} की महादशा\n" : "";
-            $dasha_cta  = $formatted_dasha ? "\n👉 [विस्तृत महादशा फल एवं समय रिपोर्ट देखें]({$dasha_url})\n" : "";
-
-            $greeting = "नमस्ते **{$name} जी**! मैं **{$bot_name}** हूँ, आपकी जन्म पत्रिका का विश्लेषण पूर्ण हो गया है।\n\n"
-                      . "✨ **लग्न:** {$asc}\n"
-                      . "🌙 **चंद्र राशि:** {$rashi}\n"
-                      . $dasha_line
-                      . $dasha_cta . "\n"
-                      . "मैं आपकी कुंडली के आधार पर किस विषय (करियर, विवाह, स्वास्थ्य या आर्थिक स्थिति) पर आपका मार्गदर्शन करूँ?";
-        } elseif ($lang === 'hinglish') {
-            $dasha_line = $formatted_dasha ? "🪐 **Current Dasha:** {$formatted_dasha} ki dasha\n" : "";
-            $dasha_cta  = $formatted_dasha ? "\n👉 [Check Detailed Dasha Timing Report]({$dasha_url})\n" : "";
-
-            $greeting = "Namaste **{$name} ji**! Main **{$bot_name}** hoon, aapki kundli study kar li gayi hai.\n\n"
-                      . "✨ **Lagna (Ascendant):** {$asc}\n"
-                      . "🌙 **Moon Sign (Rashi):** {$rashi}\n"
-                      . $dasha_line
-                      . $dasha_cta . "\n"
-                      . "Aap career, shaadi, finance ya dasha se jude kisi bhi sawaal ke baare mein pooch sakte hain.";
-        } else {
-            $dasha_line = $formatted_dasha ? "🪐 **Current Planetary Period:** {$formatted_dasha} Mahadasha\n" : "";
-            $dasha_cta  = $formatted_dasha ? "\n👉 [Check Dasha Timing & Predictions Report]({$dasha_url})\n" : "";
-
-            $greeting = "{$time_greeting_en}, **{$name}**! Namaste, I am **{$bot_name}**, your personal Vedic Astrologer. I have analyzed your birth chart.\n\n"
-                      . "✨ **Ascendant (Lagna):** {$asc}\n"
-                      . "🌙 **Moon Sign (Rashi):** {$rashi}\n"
-                      . $dasha_line
-                      . $dasha_cta . "\n"
-                      . "What question is closest to your heart today? You can ask me about your career, marriage, finances, or life path.";
-        }
-
-        if (class_exists('Niyati_Linker')) {
-            $greeting = Niyati_Linker::auto_link_response($greeting);
-        }
-
-        // Initialize active chat session on disk for cross-device synchronization
+        // Initialize active chat session on disk for cross-device synchronization (separate per astrologer)
         if (class_exists('Niyati_Storage') && $user_id > 0) {
-            Niyati_Storage::set_active_chat_session($user_id, $chart_token, $profile_hash, $name, $greeting);
+            Niyati_Storage::set_active_chat_session($user_id, $chart_token, $profile_hash, $name, $greeting, $astro_id, $astro_name);
         }
 
         return rest_ensure_response([
-            'success'     => true,
-            'chart_token' => $chart_token,
-            'greeting'    => $greeting,
-            'profile'     => [
+            'success'       => true,
+            'astrologer_id' => $astro_id,
+            'chart_token'   => $chart_token,
+            'greeting'      => $greeting,
+            'profile'       => [
                 'name'      => $profile['name'],
                 'gender'    => $gender,
                 'dob'       => $dob,
@@ -491,10 +477,11 @@ class Niyati_REST_API {
             $params = $request->get_params();
         }
 
-        $message     = sanitize_text_field($params['message'] ?? '');
-        $chart_token = sanitize_text_field($params['chart_token'] ?? '');
-        $history     = $params['history'] ?? [];
-        $lang        = sanitize_text_field($params['lang'] ?? 'en');
+        $message       = sanitize_text_field($params['message'] ?? '');
+        $chart_token   = sanitize_text_field($params['chart_token'] ?? '');
+        $history       = $params['history'] ?? [];
+        $astrologer_id = sanitize_key($params['astrologer_id'] ?? 'niyati');
+        $lang          = sanitize_text_field($params['lang'] ?? 'en');
         if (class_exists('Niyati_Gemini_API')) {
             $lang = Niyati_Gemini_API::resolve_language($message, $lang);
         }
@@ -517,41 +504,48 @@ class Niyati_REST_API {
             $user_id = absint($params['user_id']);
         }
 
+        $astrologer       = self::resolve_astrologer($astrologer_id);
+        $astro_id         = $astrologer['id'];
+        $astro_name       = $astrologer['name'] ?? 'Niyati';
+        $chat_cost        = max(1, intval($astrologer['chat_credits_cost'] ?? 1));
+        $allow_free_quota = !empty($astrologer['allow_free_quota']);
+        $elaborate_cost   = max(1, intval($astrologer['elaborate_credits_cost'] ?? 1));
+        $tts_read_cost    = max(1, intval($astrologer['tts_read_credits_cost'] ?? 2));
+        $tts_configured   = (class_exists('Niyati_Google_TTS') && Niyati_Google_TTS::is_configured());
+
         // Non-logged in user will not get service till logged in
         if (!$user_id) {
             $login_err = ($lang === 'hi') 
-                ? 'नियति से चैट जारी रखने के लिए कृपया पहले अपने खाते में लॉगिन करें।' 
-                : 'Please log in to your account first to continue chatting with Niyati.';
+                ? "{$astro_name} से चैट जारी रखने के लिए कृपया पहले अपने खाते में लॉगिन करें।" 
+                : "Please log in to your account first to continue chatting with {$astro_name}.";
             return new WP_Error('login_required', $login_err, [
                 'status'    => 401,
                 'login_url' => wp_login_url(wp_get_referer() ?: home_url())
             ]);
         }
 
-        // 1. Check Free Quota & Paid Balance
-        $free_quota = Niyati_Limits::check_quota($visitor_id);
-        $paid_balance = Niyati_Wallet::get_balance($visitor_id, $user_id);
-
-        $has_free_credit = $free_quota['allowed'];
-        $has_paid_credit = ($paid_balance > 0);
+        // 1. Check Free Quota (only if allowed for this astrologer) & Paid Balance
+        $credit_status = self::check_service_credits($visitor_id, $user_id, $chat_cost, $allow_free_quota);
+        $free_quota    = $credit_status['free_quota'];
+        $paid_balance  = $credit_status['paid_balance'];
 
         // Pre-check for site directory navigation / report search intent
         $is_nav_query = self::is_navigation_query($message);
 
         // 2. TIER 1 GUARDRAIL CHECK: Fast Deterministic Interception for Sensitive Questions
-        // Policy: Out-of-bounds questions are answered with ethical boundaries and NEVER deduct credits!
         if (class_exists('Niyati_Guardrails')) {
             $guardrail = Niyati_Guardrails::check_message($message, $lang);
             if (!empty($guardrail['triggered'])) {
                 if (class_exists('Niyati_Storage') && $user_id > 0) {
-                    Niyati_Storage::append_chat_turn($user_id, $message, $guardrail['reply']);
+                    Niyati_Storage::append_chat_turn($user_id, $message, $guardrail['reply'], ['astrologer_id' => $astro_id], $astro_id);
                 }
                 return rest_ensure_response([
                     'success'          => true,
+                    'astrologer_id'    => $astro_id,
                     'guardrail'        => true,
                     'category'         => $guardrail['category'],
                     'reply'            => $guardrail['reply'],
-                    'used_credit_type' => 'none', // NO CREDIT DEDUCTED
+                    'used_credit_type' => 'none',
                     'quota'            => $free_quota,
                     'paid_credits'     => $paid_balance
                 ]);
@@ -559,37 +553,24 @@ class Niyati_REST_API {
         }
 
         // 3. Quota check: Allow if user has credits OR if query is a free site directory navigation query
-        if (!$has_free_credit && !$has_paid_credit && !$is_nav_query) {
-            $msg = ($lang === 'hi') 
-                ? ($free_quota['limit_exceeded_msg']['hi'] ?? 'आपकी निःशुल्क प्रश्न सीमा समाप्त हो चुकी है। कृपया चैट जारी रखने के लिए क्रेडिट्स रिचार्ज करें।')
-                : ($free_quota['limit_exceeded_msg']['en'] ?? 'You have reached your free question limit. Please recharge credits to continue chatting with Niyati.');
-
-            return rest_ensure_response([
-                'success'        => false,
-                'quota_exceeded' => true,
-                'needs_recharge' => true,
-                'reply'          => $msg,
-                'quota'          => $free_quota,
-                'paid_credits'   => 0,
-                'packs'          => array_values(Niyati_Wallet::get_packs(true))
-            ]);
+        if (!$credit_status['allowed'] && !$is_nav_query) {
+            return rest_ensure_response(self::build_insufficient_credits_payload(
+                $astrologer,
+                $chat_cost,
+                $allow_free_quota,
+                $free_quota,
+                $paid_balance,
+                $lang
+            ));
         }
 
-        // Retrieve cached Kundli profile
-        $profile = get_transient('niyati_sess_' . $chart_token);
-        if (!$profile || !is_array($profile)) {
-            $profile = [
-                'name'      => 'Jatak',
-                'ascendant' => 'Vedic Chart',
-                'moon_sign' => 'Rashi',
-            ];
-        }
+        // Retrieve cached or saved Kundli profile
+        $profile = self::resolve_chart_data($chart_token, $user_id);
 
         // Call Gemini (Tier 2 Guardrails & Site Navigation embedded in prompt)
-        $res = Niyati_Gemini_API::generate_chat_response($message, $profile, $history, $lang);
+        $res = Niyati_Gemini_API::generate_chat_response($message, $profile, $history, $lang, $astro_id);
 
         if ($res['success']) {
-            // Check if Tier 2 (LLM) declined via ethical guardrail
             $is_llm_guardrail = false;
             if (preg_match('/\[DECL[A-Z_]*\]/i', $res['reply'])) {
                 $is_llm_guardrail = true;
@@ -605,9 +586,6 @@ class Niyati_REST_API {
                 }
             }
 
-            // Check if response is Site Directory Navigation (100% Free - No credits deducted)
-            // CRITICAL BUSINESS RULE: Credit is ONLY waived if the USER explicitly asked for site navigation ($is_nav_query is true)!
-            // If the user asked an astrology question and Niyati optionally recommends a link, credit MUST BE DEDUCTED.
             $is_site_navigation = false;
             if (!$is_llm_guardrail && !empty($is_nav_query)) {
                 if (self::is_site_navigation_response($res['reply'], $message)) {
@@ -615,16 +593,15 @@ class Niyati_REST_API {
                 }
             }
 
-            // Clean any internal protocol tags from the reply
             $res['reply'] = trim(preg_replace('/\[(?:DECL|NAV)[A-Z_]*\]/i', '', $res['reply']));
 
             if ($is_llm_guardrail) {
                 if (class_exists('Niyati_Storage') && $user_id > 0) {
-                    Niyati_Storage::append_chat_turn($user_id, $message, $res['reply']);
+                    Niyati_Storage::append_chat_turn($user_id, $message, $res['reply'], ['astrologer_id' => $astro_id], $astro_id);
                 }
-                // DO NOT DEDUCT CREDIT for LLM ethical guardrail decline!
                 return rest_ensure_response([
                     'success'          => true,
+                    'astrologer_id'    => $astro_id,
                     'guardrail'        => true,
                     'reply'            => $res['reply'],
                     'used_credit_type' => 'none',
@@ -634,79 +611,79 @@ class Niyati_REST_API {
             }
 
             if ($is_site_navigation) {
-                // DO NOT DEDUCT CREDIT for User-Initiated Site Directory Navigation!
                 if (strpos($res['reply'], 'credit') === false && strpos($res['reply'], 'क्रेडिट') === false) {
                     $res['reply'] .= self::get_navigation_credit_preservation_note($lang);
                 }
                 if (class_exists('Niyati_Storage') && $user_id > 0) {
-                    Niyati_Storage::append_chat_turn($user_id, $message, $res['reply']);
+                    Niyati_Storage::append_chat_turn($user_id, $message, $res['reply'], ['astrologer_id' => $astro_id], $astro_id);
                 }
                 return rest_ensure_response([
                     'success'          => true,
+                    'astrologer_id'    => $astro_id,
                     'navigation'       => true,
                     'reply'            => $res['reply'],
-                    'used_credit_type' => 'none', // NO CREDIT DEDUCTED
+                    'used_credit_type' => 'none',
                     'quota'            => $free_quota,
                     'paid_credits'     => $paid_balance
                 ]);
             }
 
-            // Fallback check: If user had 0 credits and query was neither guardrail nor genuine site navigation
-            if (!$has_free_credit && !$has_paid_credit) {
-                $msg = ($lang === 'hi') 
-                    ? ($free_quota['limit_exceeded_msg']['hi'] ?? 'आपकी निःशुल्क प्रश्न सीमा समाप्त हो चुकी है। कृपया चैट जारी रखने के लिए क्रेडिट्स रिचार्ज करें।')
-                    : ($free_quota['limit_exceeded_msg']['en'] ?? 'You have reached your free question limit. Please recharge credits to continue chatting with Niyati.');
-
-                return rest_ensure_response([
-                    'success'        => false,
-                    'quota_exceeded' => true,
-                    'needs_recharge' => true,
-                    'reply'          => $msg,
-                    'quota'          => $free_quota,
-                    'paid_credits'   => 0,
-                    'packs'          => array_values(Niyati_Wallet::get_packs(true))
-                ]);
+            // Fallback check: If user lacked credits and query was neither guardrail nor genuine site navigation
+            if (!$credit_status['allowed']) {
+                return rest_ensure_response(self::build_insufficient_credits_payload(
+                    $astrologer,
+                    $chat_cost,
+                    $allow_free_quota,
+                    $free_quota,
+                    $paid_balance,
+                    $lang
+                ));
             }
 
-            // Legitimate astrological answer: clean any accidental credit disclaimer note
+            // Clean any accidental credit disclaimer note
             $res['reply'] = preg_replace('/\s*\*\s*\((?:Note|सूचना):[^\)]*(?:credit|क्रेडिट)[^\)]*\)\s*\*\s*/iu', '', $res['reply']);
             $res['reply'] = preg_replace('/\s*\*\s*\(Note:\s*Your chat credit has not been deducted[^\)]*\)\s*\*\s*/i', '', $res['reply']);
             $res['reply'] = preg_replace('/\s*\*\s*\(सूचना:\s*इस प्रश्न के लिए आपके चैट क्रेडिट[^\)]*\)\s*\*\s*/iu', '', $res['reply']);
             $res['reply'] = preg_replace('/\s*\*\s*\(Note:\s*Is sawaal ke liye aapka chat credit[^\)]*\)\s*\*\s*/i', '', $res['reply']);
             $res['reply'] = trim($res['reply']);
 
-            $used_credit_type = 'free';
+            $deduction = self::deduct_service_credits($visitor_id, $user_id, $chat_cost, $allow_free_quota);
+            $updated_quota    = $deduction['quota'];
+            $remaining_paid   = $deduction['paid_credits'];
+            $used_credit_type = $deduction['used_credit_type'];
 
-            if ($has_free_credit) {
-                // Deduct from free quota
-                $updated_quota = Niyati_Limits::increment_question_count($visitor_id);
-                $remaining_paid = $paid_balance;
-                $used_credit_type = 'free';
-            } else {
-                // Deduct 1 from paid wallet
-                $remaining_paid = Niyati_Wallet::consume_credit($visitor_id, $user_id);
-                $updated_quota = $free_quota;
-                $used_credit_type = 'paid';
+            $cta_cards = class_exists('Niyati_Linker') ? Niyati_Linker::get_matching_cta_cards($res['reply'], $message, 2) : [];
+
+            if (class_exists('Niyati_Astrologers')) {
+                Niyati_Astrologers::record_consultation_turn($astro_id, $visitor_id);
             }
 
-            // Persist conversation turn to user's disk file (zero MySQL bloat)
+            // Persist conversation turn to user's separate astrologer disk file
             if (class_exists('Niyati_Storage') && $user_id > 0) {
-                Niyati_Storage::append_chat_turn($user_id, $message, $res['reply']);
+                Niyati_Storage::append_chat_turn(
+                    $user_id,
+                    $message,
+                    $res['reply'],
+                    ['cta_cards' => $cta_cards, 'astrologer_id' => $astro_id],
+                    $astro_id
+                );
             }
 
-            // Determine if this astrological answer is eligible for an in-depth elaboration (+credit)
-            $settings = self::get_settings();
-            $elaborate_cost = max(1, intval($settings['elaborate_credits_cost'] ?? 1));
             $can_elaborate = (!$is_llm_guardrail && !$is_site_navigation && $used_credit_type !== 'none' && !self::is_meta_greeting($message, $res['reply']));
 
             return rest_ensure_response([
                 'success'          => true,
+                'astrologer_id'    => $astro_id,
                 'reply'            => $res['reply'],
+                'cta_cards'        => $cta_cards,
                 'used_credit_type' => $used_credit_type,
+                'credits_deducted' => $chat_cost,
                 'quota'            => $updated_quota,
                 'paid_credits'     => $remaining_paid,
                 'can_elaborate'    => $can_elaborate,
                 'elaborate_cost'   => $elaborate_cost,
+                'can_tts_read'     => $tts_configured,
+                'tts_read_cost'    => $tts_read_cost,
                 'question'         => $message
             ]);
         }
@@ -760,10 +737,11 @@ class Niyati_REST_API {
 
         $params = $request->get_json_params() ?: $request->get_params();
 
-        $message     = sanitize_text_field($params['message'] ?? '');
-        $chart_token = sanitize_text_field($params['chart_token'] ?? '');
-        $history     = $params['history'] ?? [];
-        $lang        = sanitize_text_field($params['lang'] ?? 'en');
+        $message       = sanitize_text_field($params['message'] ?? '');
+        $chart_token   = sanitize_text_field($params['chart_token'] ?? '');
+        $history       = $params['history'] ?? [];
+        $astrologer_id = sanitize_key($params['astrologer_id'] ?? 'niyati');
+        $lang          = sanitize_text_field($params['lang'] ?? 'en');
         if (class_exists('Niyati_Gemini_API')) {
             $lang = Niyati_Gemini_API::resolve_language($message, $lang);
         }
@@ -785,34 +763,42 @@ class Niyati_REST_API {
             $user_id = absint($params['user_id']);
         }
 
+        $astrologer       = self::resolve_astrologer($astrologer_id);
+        $astro_id         = $astrologer['id'];
+        $astro_name       = $astrologer['name'] ?? 'Niyati';
+        $chat_cost        = max(1, intval($astrologer['chat_credits_cost'] ?? 1));
+        $allow_free_quota = !empty($astrologer['allow_free_quota']);
+        $elaborate_cost   = max(1, intval($astrologer['elaborate_credits_cost'] ?? 1));
+        $tts_read_cost    = max(1, intval($astrologer['tts_read_credits_cost'] ?? 2));
+        $tts_configured   = (class_exists('Niyati_Google_TTS') && Niyati_Google_TTS::is_configured());
+
         if (!$user_id) {
             $login_err = ($lang === 'hi') 
-                ? 'नियति से चैट जारी रखने के लिए कृपया पहले अपने खाते में लॉगिन करें।' 
-                : 'Please log in to your account first to continue chatting with Niyati.';
+                ? "{$astro_name} से चैट जारी रखने के लिए कृपया पहले अपने खाते में लॉगिन करें।" 
+                : "Please log in to your account first to continue chatting with {$astro_name}.";
             return new WP_Error('login_required', $login_err, [
                 'status'    => 401,
                 'login_url' => wp_login_url(wp_get_referer() ?: home_url())
             ]);
         }
 
-        $free_quota = Niyati_Limits::check_quota($visitor_id);
-        $paid_balance = Niyati_Wallet::get_balance($visitor_id, $user_id);
-
-        $has_free_credit = $free_quota['allowed'];
-        $has_paid_credit = ($paid_balance > 0);
-        $is_nav_query = self::is_navigation_query($message);
+        $credit_status = self::check_service_credits($visitor_id, $user_id, $chat_cost, $allow_free_quota);
+        $free_quota    = $credit_status['free_quota'];
+        $paid_balance  = $credit_status['paid_balance'];
+        $is_nav_query  = self::is_navigation_query($message);
 
         // Tier 1 Guardrails: Fast Deterministic Check
         if (class_exists('Niyati_Guardrails')) {
             $guardrail = Niyati_Guardrails::check_message($message, $lang);
             if (!empty($guardrail['triggered'])) {
                 if (class_exists('Niyati_Storage') && $user_id > 0) {
-                    Niyati_Storage::append_chat_turn($user_id, $message, $guardrail['reply']);
+                    Niyati_Storage::append_chat_turn($user_id, $message, $guardrail['reply'], ['astrologer_id' => $astro_id], $astro_id);
                 }
                 self::send_sse_headers();
                 echo "data: " . wp_json_encode(['token' => $guardrail['reply']]) . "\n\n";
                 echo "data: " . wp_json_encode([
                     'done'             => true,
+                    'astrologer_id'    => $astro_id,
                     'guardrail'        => true,
                     'category'         => $guardrail['category'],
                     'full_text'        => $guardrail['reply'],
@@ -826,30 +812,18 @@ class Niyati_REST_API {
         }
 
         // Quota check
-        if (!$has_free_credit && !$has_paid_credit && !$is_nav_query) {
-            $msg = ($lang === 'hi') 
-                ? ($free_quota['limit_exceeded_msg']['hi'] ?? 'आपकी निःशुल्क प्रश्न सीमा समाप्त हो चुकी है। कृपया चैट जारी रखने के लिए क्रेडिट्स रिचार्ज करें।')
-                : ($free_quota['limit_exceeded_msg']['en'] ?? 'You have reached your free question limit. Please recharge credits to continue chatting with Niyati.');
-
-            return rest_ensure_response([
-                'success'        => false,
-                'quota_exceeded' => true,
-                'needs_recharge' => true,
-                'reply'          => $msg,
-                'quota'          => $free_quota,
-                'paid_credits'   => 0,
-                'packs'          => array_values(Niyati_Wallet::get_packs(true))
-            ]);
+        if (!$credit_status['allowed'] && !$is_nav_query) {
+            return rest_ensure_response(self::build_insufficient_credits_payload(
+                $astrologer,
+                $chat_cost,
+                $allow_free_quota,
+                $free_quota,
+                $paid_balance,
+                $lang
+            ));
         }
 
-        $profile = get_transient('niyati_sess_' . $chart_token);
-        if (!$profile || !is_array($profile)) {
-            $profile = [
-                'name'      => 'Jatak',
-                'ascendant' => 'Vedic Chart',
-                'moon_sign' => 'Rashi',
-            ];
-        }
+        $profile = self::resolve_chart_data($chart_token, $user_id);
 
         self::send_sse_headers();
 
@@ -859,7 +833,7 @@ class Niyati_REST_API {
                 @ob_flush();
             }
             flush();
-        });
+        }, $astro_id);
 
         if ($res['success']) {
             $is_llm_guardrail = false;
@@ -891,10 +865,11 @@ class Niyati_REST_API {
                     $res['reply'] .= self::get_navigation_credit_preservation_note($lang);
                 }
                 if (class_exists('Niyati_Storage') && $user_id > 0) {
-                    Niyati_Storage::append_chat_turn($user_id, $message, $res['reply']);
+                    Niyati_Storage::append_chat_turn($user_id, $message, $res['reply'], ['astrologer_id' => $astro_id], $astro_id);
                 }
                 echo "data: " . wp_json_encode([
                     'done'             => true,
+                    'astrologer_id'    => $astro_id,
                     'guardrail'        => $is_llm_guardrail,
                     'navigation'       => $is_site_navigation,
                     'full_text'        => $res['reply'],
@@ -906,36 +881,58 @@ class Niyati_REST_API {
                 exit;
             }
 
+            if (!$credit_status['allowed']) {
+                $err_payload = self::build_insufficient_credits_payload($astrologer, $chat_cost, $allow_free_quota, $free_quota, $paid_balance, $lang);
+                echo "data: " . wp_json_encode([
+                    'error'          => true,
+                    'quota_exceeded' => true,
+                    'needs_recharge' => true,
+                    'reply'          => $err_payload['reply'],
+                    'quota'          => $free_quota,
+                    'paid_credits'   => $paid_balance
+                ]) . "\n\n";
+                exit;
+            }
+
             $res['reply'] = preg_replace('/\s*\*\s*\((?:Note|सूचना):[^\)]*(?:credit|क्रेडिट)[^\)]*\)\s*\*\s*/iu', '', $res['reply']);
             $res['reply'] = trim($res['reply']);
 
-            $used_credit_type = 'free';
-            if ($has_free_credit) {
-                $updated_quota = Niyati_Limits::increment_question_count($visitor_id);
-                $remaining_paid = $paid_balance;
-                $used_credit_type = 'free';
-            } else {
-                $remaining_paid = Niyati_Wallet::consume_credit($visitor_id, $user_id);
-                $updated_quota = $free_quota;
-                $used_credit_type = 'paid';
+            $deduction = self::deduct_service_credits($visitor_id, $user_id, $chat_cost, $allow_free_quota);
+            $updated_quota    = $deduction['quota'];
+            $remaining_paid   = $deduction['paid_credits'];
+            $used_credit_type = $deduction['used_credit_type'];
+
+            $cta_cards = class_exists('Niyati_Linker') ? Niyati_Linker::get_matching_cta_cards($res['reply'], $message, 2) : [];
+
+            if (class_exists('Niyati_Astrologers')) {
+                Niyati_Astrologers::record_consultation_turn($astro_id, $visitor_id);
             }
 
             if (class_exists('Niyati_Storage') && $user_id > 0) {
-                Niyati_Storage::append_chat_turn($user_id, $message, $res['reply']);
+                Niyati_Storage::append_chat_turn(
+                    $user_id,
+                    $message,
+                    $res['reply'],
+                    ['cta_cards' => $cta_cards, 'astrologer_id' => $astro_id],
+                    $astro_id
+                );
             }
 
-            $settings = self::get_settings();
-            $elaborate_cost = max(1, intval($settings['elaborate_credits_cost'] ?? 1));
             $can_elaborate = ($used_credit_type !== 'none' && !self::is_meta_greeting($message, $res['reply']));
 
             echo "data: " . wp_json_encode([
                 'done'             => true,
+                'astrologer_id'    => $astro_id,
                 'full_text'        => $res['reply'],
+                'cta_cards'        => $cta_cards,
                 'used_credit_type' => $used_credit_type,
+                'credits_deducted' => $chat_cost,
                 'quota'            => $updated_quota,
                 'paid_credits'     => $remaining_paid,
                 'can_elaborate'    => $can_elaborate,
                 'elaborate_cost'   => $elaborate_cost,
+                'can_tts_read'     => $tts_configured,
+                'tts_read_cost'    => $tts_read_cost,
                 'question'         => $message
             ]) . "\n\n";
             exit;
@@ -959,14 +956,16 @@ class Niyati_REST_API {
         if (!$user_id && !empty($params['user_id'])) {
             $user_id = absint($params['user_id']);
         }
+        $astrologer_id = sanitize_key($params['astrologer_id'] ?? 'niyati');
 
         if ($user_id > 0 && class_exists('Niyati_Storage')) {
-            Niyati_Storage::archive_active_chat($user_id);
+            Niyati_Storage::archive_active_chat($user_id, $astrologer_id);
         }
 
         return rest_ensure_response([
-            'success' => true,
-            'message' => 'Chat session archived and reset.'
+            'success'       => true,
+            'astrologer_id' => $astrologer_id,
+            'message'       => 'Chat session archived and reset.'
         ]);
     }
 
@@ -1081,57 +1080,42 @@ class Niyati_REST_API {
         $previous_reply = sanitize_textarea_field($params['previous_reply'] ?? '');
         $chart_token    = sanitize_text_field($params['chart_token'] ?? '');
         $visitor_id     = sanitize_text_field($params['visitor_id'] ?? Niyati_Limits::get_visitor_id());
+        $astrologer_id  = sanitize_key($params['astrologer_id'] ?? 'niyati');
 
         if (empty($question)) {
             return new WP_Error('missing_question', 'Original question is missing.', ['status' => 400]);
         }
 
-        $settings = self::get_settings();
-        $cost = max(1, intval($settings['elaborate_credits_cost'] ?? 1));
+        $astrologer       = self::resolve_astrologer($astrologer_id);
+        $astro_id         = $astrologer['id'];
+        $allow_free_quota = !empty($astrologer['allow_free_quota']);
+        $cost             = max(1, intval($astrologer['elaborate_credits_cost'] ?? 1));
+        $tts_read_cost    = max(1, intval($astrologer['tts_read_credits_cost'] ?? 2));
+        $tts_configured   = (class_exists('Niyati_Google_TTS') && Niyati_Google_TTS::is_configured());
 
-        // Retrieve visitor quota & paid credits
-        $free_quota   = Niyati_Limits::check_quota($visitor_id);
-        $paid_balance = Niyati_Wallet::get_balance($visitor_id, $user_id);
+        $credit_status = self::check_service_credits($visitor_id, $user_id, $cost, $allow_free_quota);
+        $free_quota    = $credit_status['free_quota'];
+        $paid_balance  = $credit_status['paid_balance'];
 
-        $has_free_credit = ($free_quota['remaining'] >= $cost);
-        $has_paid_credit = ($paid_balance >= $cost);
-
-        if (!$has_free_credit && !$has_paid_credit) {
-            $msg = ($lang === 'hi')
-                ? "गहन व विस्तृत विश्लेषण (+{$cost} क्रेडिट) प्राप्त करने के लिए कृपया क्रेडिट्स रिचार्ज करें।"
-                : "Please recharge credits to unlock the in-depth deep-dive analysis (+{$cost} Credit).";
-
-            return rest_ensure_response([
-                'success'        => false,
-                'quota_exceeded' => true,
-                'needs_recharge' => true,
-                'reply'          => $msg,
-                'quota'          => $free_quota,
-                'paid_credits'   => $paid_balance,
-                'packs'          => array_values(Niyati_Wallet::get_packs(true))
-            ]);
+        if (!$credit_status['allowed']) {
+            return rest_ensure_response(self::build_insufficient_credits_payload(
+                $astrologer,
+                $cost,
+                $allow_free_quota,
+                $free_quota,
+                $paid_balance,
+                $lang
+            ));
         }
 
-        // Get chart data
-        $chart_data = null;
-        if (!empty($chart_token)) {
-            $chart_data = get_transient('niyati_sess_' . $chart_token);
-        }
-
-        // Fallback: load chart profile from user storage
-        if (!$chart_data && class_exists('Niyati_Storage') && $user_id > 0) {
-            $saved = Niyati_Storage::get_saved_kundlis($user_id, true);
-            if (!empty($saved)) {
-                $chart_data = reset($saved);
-            }
-        }
-
+        // Get chart data (cached or fallback saved profile)
+        $chart_data = self::resolve_chart_data($chart_token, $user_id, false);
         if (!$chart_data) {
             return new WP_Error('missing_chart', 'Birth chart data not found. Please regenerate chart.', ['status' => 400]);
         }
 
         // Call Gemini for 200-250 word deep-dive
-        $res = Niyati_Gemini_API::generate_elaborated_response($question, $previous_reply, $chart_data, $lang);
+        $res = Niyati_Gemini_API::generate_elaborated_response($question, $previous_reply, $chart_data, $lang, $astro_id);
 
         if (!$res['success'] || empty($res['reply'])) {
             return rest_ensure_response([
@@ -1145,44 +1129,52 @@ class Niyati_REST_API {
 
         $elaborated_reply = trim($res['reply']);
 
-        // Deduct credits
-        if ($has_free_credit) {
-            for ($i = 0; $i < $cost; $i++) {
-                $updated_quota = Niyati_Limits::increment_question_count($visitor_id);
-            }
-            $remaining_paid = $paid_balance;
-            $used_credit_type = 'free';
-        } else {
-            for ($i = 0; $i < $cost; $i++) {
-                $remaining_paid = Niyati_Wallet::consume_credit($visitor_id, $user_id);
-            }
-            $updated_quota = $free_quota;
-            $used_credit_type = 'paid';
+        $deduction        = self::deduct_service_credits($visitor_id, $user_id, $cost, $allow_free_quota);
+        $updated_quota    = $deduction['quota'];
+        $remaining_paid   = $deduction['paid_credits'];
+        $used_credit_type = $deduction['used_credit_type'];
+
+        $cta_cards = class_exists('Niyati_Linker') ? Niyati_Linker::get_matching_cta_cards($elaborated_reply, $question, 2) : [];
+
+        if (class_exists('Niyati_Astrologers')) {
+            Niyati_Astrologers::record_consultation_turn($astro_id, $visitor_id);
         }
 
-        // Append to user disk storage
+        // Append to user separate astrologer disk storage
         if (class_exists('Niyati_Storage') && $user_id > 0) {
             $turn_note = ($lang === 'hi') ? "✨ [विस्तृत विश्लेषण] {$question}" : "✨ [Deep-Dive Analysis] {$question}";
-            Niyati_Storage::append_chat_turn($user_id, $turn_note, $elaborated_reply, ['is_elaborated' => true]);
+            Niyati_Storage::append_chat_turn(
+                $user_id,
+                $turn_note,
+                $elaborated_reply,
+                ['is_elaborated' => true, 'cta_cards' => $cta_cards, 'astrologer_id' => $astro_id],
+                $astro_id
+            );
         }
 
         return rest_ensure_response([
             'success'          => true,
+            'astrologer_id'    => $astro_id,
             'reply'            => $elaborated_reply,
+            'cta_cards'        => $cta_cards,
             'is_elaborated'    => true,
             'cost'             => $cost,
             'used_credit_type' => $used_credit_type,
             'quota'            => $updated_quota,
-            'paid_credits'     => $remaining_paid
+            'paid_credits'     => $remaining_paid,
+            'can_tts_read'     => $tts_configured,
+            'tts_read_cost'    => $tts_read_cost
         ]);
     }
 
     /**
      * Handle Voice Consultation Turn
-     * Input voice capped at 15s -> Output voice ~30s (~65-75 words), burns 5 credits, stored for 20 days.
+     * Input voice capped at 15s -> Output voice ~30s (65-80 words), uses astrologer's voice & pricing, stored 20 days.
      */
     public static function handle_voice_chat($request) {
-        if (!defined('NIYATI_VOICE_ENABLED') || NIYATI_VOICE_ENABLED !== true) {
+        $voice_flag = defined('NIYATI_VOICE_ENABLED') && NIYATI_VOICE_ENABLED === true;
+        $gcloud_ready = class_exists('Niyati_Google_TTS') && Niyati_Google_TTS::is_configured();
+        if (!$voice_flag && !$gcloud_ready) {
             return new WP_Error('voice_disabled', 'Voice consultation is currently disabled.', ['status' => 403]);
         }
 
@@ -1199,7 +1191,7 @@ class Niyati_REST_API {
         }
 
         $lang = sanitize_text_field($params['lang'] ?? 'hi');
-        $is_localhost_test = (defined('NIYATI_VOICE_ENABLED') && NIYATI_VOICE_ENABLED && (strpos(home_url(), 'localhost') !== false || strpos($_SERVER['HTTP_HOST'] ?? '', 'localhost') !== false || php_sapi_name() === 'cli'));
+        $is_localhost_test = (strpos(home_url(), 'localhost') !== false || strpos($_SERVER['HTTP_HOST'] ?? '', 'localhost') !== false || php_sapi_name() === 'cli');
 
         if (!$user_id && $is_localhost_test) {
             $user_id = 1;
@@ -1209,13 +1201,12 @@ class Niyati_REST_API {
             return new WP_Error('login_required', ($lang === 'hi' ? 'वॉयस परामर्श के लिए कृपया पहले लॉगिन करें।' : 'Please log in to use voice consultations.'), ['status' => 401]);
         }
 
-        $visitor_id  = sanitize_text_field($params['visitor_id'] ?? Niyati_Limits::get_visitor_id());
-        $chart_token = sanitize_text_field($params['chart_token'] ?? '');
-        $audio_data  = $params['audio_data'] ?? ''; // Base64 data string
-        $mime_type   = sanitize_text_field($params['mime_type'] ?? 'audio/webm');
-        $duration    = min(15.0, floatval($params['duration'] ?? 15.0)); // Strictly capped at 15 seconds
+        $visitor_id    = sanitize_text_field($params['visitor_id'] ?? Niyati_Limits::get_visitor_id());
+        $chart_token   = sanitize_text_field($params['chart_token'] ?? '');
+        $astrologer_id = sanitize_key($params['astrologer_id'] ?? 'niyati');
+        $audio_data    = $params['audio_data'] ?? ''; // Base64 data string
+        $mime_type     = sanitize_text_field($params['mime_type'] ?? 'audio/webm');
 
-        // Extract raw bytes if base64 data URI sent (e.g. data:audio/webm;codecs=opus;base64,xxxx)
         if (preg_match('/^data:([^;]+(?:;[^;]+)*);base64,(.+)$/s', $audio_data, $matches)) {
             $raw_mime = trim($matches[1]);
             $audio_data = trim($matches[2]);
@@ -1225,7 +1216,6 @@ class Niyati_REST_API {
         }
         $audio_data = str_replace(["\r", "\n", ' '], '', $audio_data);
 
-        // Normalize mime type
         if (strpos($mime_type, ';') !== false) {
             $mime_type = trim(explode(';', $mime_type)[0]);
         }
@@ -1234,62 +1224,38 @@ class Niyati_REST_API {
             return new WP_Error('missing_audio', ($lang === 'hi' ? 'वॉयस ऑडियो डेटा प्राप्त नहीं हुआ।' : 'Audio voice data is required.'), ['status' => 400]);
         }
 
-        $voice_cost = $is_localhost_test ? 1 : 5; // 1 credit for local dev testing, 5 for production
+        $astrologer       = self::resolve_astrologer($astrologer_id);
+        $astro_id         = $astrologer['id'];
+        $allow_free_quota = !empty($astrologer['allow_free_quota']);
+        $voice_cost       = max(1, intval($astrologer['voice_credits_cost'] ?? 5));
 
-        // Credit check
-        $free_quota   = Niyati_Limits::check_quota($visitor_id);
-        $paid_balance = Niyati_Wallet::get_balance($visitor_id, $user_id);
+        $credit_status = self::check_service_credits($visitor_id, $user_id, $voice_cost, $allow_free_quota);
+        $free_quota    = $credit_status['free_quota'];
+        $paid_balance  = $credit_status['paid_balance'];
 
-        $has_enough_free = ($free_quota['remaining'] >= $voice_cost);
-        $has_enough_paid = ($paid_balance >= $voice_cost);
-
-        if (!$has_enough_free && !$has_enough_paid && !$is_localhost_test) {
-            $msg = ($lang === 'hi')
-                ? "वॉयस परामर्श के लिए 5 क्रेडिट आवश्यक हैं। कृपया अपने क्रेडिट्स रिचार्ज करें।"
-                : "Voice consultations require 5 credits per reading. Please recharge your wallet.";
-
-            return rest_ensure_response([
-                'success'        => false,
-                'quota_exceeded' => true,
-                'needs_recharge' => true,
-                'reply'          => $msg,
-                'quota'          => $free_quota,
-                'paid_credits'   => $paid_balance,
-                'packs'          => array_values(Niyati_Wallet::get_packs(true))
-            ]);
+        if (!$credit_status['allowed']) {
+            return rest_ensure_response(self::build_insufficient_credits_payload(
+                $astrologer,
+                $voice_cost,
+                $allow_free_quota,
+                $free_quota,
+                $paid_balance,
+                $lang
+            ));
         }
 
-        // Retrieve birth chart
-        $chart_data = null;
-        if (!empty($chart_token)) {
-            $chart_data = get_transient('niyati_sess_' . $chart_token);
-        }
-        if (!$chart_data && class_exists('Niyati_Storage') && $user_id > 0) {
-            $saved = Niyati_Storage::get_saved_kundlis($user_id, true);
-            if (!empty($saved)) {
-                $chart_data = reset($saved);
-            }
-        }
-        if (!$chart_data) {
-            $chart_data = [
-                'name'      => 'Jatak',
-                'ascendant' => 'Vedic Chart',
-                'moon_sign' => 'Rashi'
-            ];
-        }
+        $chart_data = self::resolve_chart_data($chart_token, $user_id);
 
-        // Decode audio bytes
+        // Decode and save input voice note (20-day retention)
         $input_bytes = base64_decode($audio_data);
-
-        // Save user's input voice note on server disk (20-day retention)
         $in_file_info = null;
         if (class_exists('Niyati_Storage')) {
             $in_ext = (strpos($mime_type, 'wav') !== false) ? 'wav' : ((strpos($mime_type, 'mp4') !== false) ? 'mp4' : 'webm');
             $in_file_info = Niyati_Storage::save_voice_file($user_id, $input_bytes, $in_ext, 'user_in');
         }
 
-        // Call Gemini Engine for Voice
-        $res = Niyati_Gemini_API::process_voice_query($audio_data, $mime_type, $chart_data, $lang);
+        // Call Gemini Engine for ~30s spoken reply + astrologer's mapped voice TTS
+        $res = Niyati_Gemini_API::process_voice_query($audio_data, $mime_type, $chart_data, $lang, $astro_id);
 
         if (!$res['success'] || empty($res['reply'])) {
             return rest_ensure_response([
@@ -1303,52 +1269,54 @@ class Niyati_REST_API {
 
         $transcription = $res['transcription'];
         $reply = $res['reply'];
+        $duration_est = intval($res['duration'] ?? 30);
 
-        // Save Niyati's generated audio if synthesized
         $out_file_info = null;
         $audio_stream_url = '';
         if (!empty($res['audio_bytes']) && class_exists('Niyati_Storage')) {
-            $out_file_info = Niyati_Storage::save_voice_file($user_id, $res['audio_bytes'], $res['audio_ext'] ?? 'wav', 'niyati_out');
+            $out_file_info = Niyati_Storage::save_voice_file($user_id, $res['audio_bytes'], $res['audio_ext'] ?? 'mp3', 'niyati_out');
             if ($out_file_info && !empty($out_file_info['relative_path'])) {
                 $audio_stream_url = rest_url(self::NAMESPACE . '/voice-media?file=' . urlencode($out_file_info['relative_path']) . '&u=' . $user_id);
             }
         }
 
-        // Deduct exactly 5 credits
-        if ($has_enough_paid) {
-            $remaining_paid = Niyati_Wallet::consume_credits($visitor_id, $user_id, $voice_cost);
-            $updated_quota = $free_quota;
-            $used_credit_type = 'paid';
-        } else {
-            for ($i = 0; $i < $voice_cost; $i++) {
-                $updated_quota = Niyati_Limits::increment_question_count($visitor_id);
-            }
-            $remaining_paid = $paid_balance;
-            $used_credit_type = 'free';
+        $deduction        = self::deduct_service_credits($visitor_id, $user_id, $voice_cost, $allow_free_quota);
+        $updated_quota    = $deduction['quota'];
+        $remaining_paid   = $deduction['paid_credits'];
+        $used_credit_type = $deduction['used_credit_type'];
+
+        $cta_cards = class_exists('Niyati_Linker') ? Niyati_Linker::get_matching_cta_cards($reply, $transcription, 2) : [];
+
+        if (class_exists('Niyati_Astrologers')) {
+            Niyati_Astrologers::record_consultation_turn($astro_id, $visitor_id);
         }
 
-        // Persist turn in user's chat history on disk
         if (class_exists('Niyati_Storage') && $user_id > 0) {
             $voice_meta = [
-                'is_voice'          => true,
-                'audio_url'         => $audio_stream_url,
-                'audio_duration'    => 10,
-                'transcription'     => $transcription,
-                'in_audio_rel'      => $in_file_info['relative_path'] ?? '',
-                'out_audio_rel'     => $out_file_info['relative_path'] ?? '',
-                'expires_at'        => time() + (20 * 86400)
+                'astrologer_id'  => $astro_id,
+                'is_voice'       => true,
+                'audio_url'      => $audio_stream_url,
+                'audio_duration' => $duration_est,
+                'transcription'  => $transcription,
+                'voice_used'     => $res['voice_used'] ?? '',
+                'cta_cards'      => $cta_cards,
+                'in_audio_rel'   => $in_file_info['relative_path'] ?? '',
+                'out_audio_rel'  => $out_file_info['relative_path'] ?? '',
+                'expires_at'     => time() + (20 * 86400)
             ];
             $turn_note = "🎙️ [वॉयस प्रश्न] " . $transcription;
-            Niyati_Storage::append_chat_turn($user_id, $turn_note, $reply, $voice_meta);
+            Niyati_Storage::append_chat_turn($user_id, $turn_note, $reply, $voice_meta, $astro_id);
         }
 
         return rest_ensure_response([
             'success'          => true,
+            'astrologer_id'    => $astro_id,
             'is_voice'         => true,
             'transcription'    => $transcription,
             'reply'            => $reply,
+            'cta_cards'        => $cta_cards,
             'audio_url'        => $audio_stream_url,
-            'audio_duration'   => 10,
+            'audio_duration'   => $duration_est,
             'credits_deducted' => $voice_cost,
             'used_credit_type' => $used_credit_type,
             'quota'            => $updated_quota,
@@ -1947,5 +1915,446 @@ class Niyati_REST_API {
         }
 
         return $primary_name ?: $dasha_raw;
+    }
+
+    /**
+     * Handle Switching to Another Astrologer (Separate History, Shared Kundli)
+     */
+    public static function handle_switch_astrologer($request) {
+        $astro_id = sanitize_key($request->get_param('astrologer_id') ?? 'niyati');
+        $lang     = sanitize_text_field($request->get_param('lang') ?? 'en');
+        $chart_token = sanitize_text_field($request->get_param('chart_token') ?? '');
+
+        $visitor_id = Niyati_Limits::get_visitor_id();
+        $user_id = get_current_user_id();
+        if (!$user_id) {
+            $cookie_user = wp_validate_auth_cookie('', 'logged_in');
+            if ($cookie_user) {
+                $user_id = $cookie_user;
+                wp_set_current_user($user_id);
+            }
+        }
+        if (!$user_id && $request->get_param('user_id')) {
+            $user_id = absint($request->get_param('user_id'));
+        }
+
+        $astrologer = self::resolve_astrologer($astro_id);
+        $astro_id   = $astrologer['id'];
+        $astro_name = $astrologer['name'] ?? 'Niyati';
+
+        $astrologers_public = class_exists('Niyati_Astrologers') ? Niyati_Astrologers::get_public_list() : [];
+        $active_public = null;
+        foreach ($astrologers_public as $ap) {
+            if ($ap['id'] === $astro_id) {
+                $active_public = $ap;
+                break;
+            }
+        }
+
+        $chat_history = [];
+        $active_chart_token = $chart_token;
+        $profile_summary = null;
+        $needs_kundli = true;
+
+        if ($user_id > 0 && class_exists('Niyati_Storage')) {
+            $active_chat = Niyati_Storage::get_active_chat($user_id, $astro_id);
+            if (!empty($active_chat['messages'])) {
+                $chat_history = $active_chat['messages'];
+                if (!empty($active_chat['chart_token'])) {
+                    $active_chart_token = $active_chat['chart_token'];
+                }
+                $needs_kundli = false;
+            }
+
+            // Always reuse already-entered/saved Kundli birth chart when starting a new astrologer
+            $resolved_profile = self::resolve_chart_data($active_chart_token, $user_id, false);
+            if (is_array($resolved_profile) && !empty($resolved_profile['ascendant'])) {
+                if (empty($active_chart_token)) {
+                    $active_chart_token = 'chk_' . md5(($resolved_profile['name'] ?? '') . '_' . ($resolved_profile['dob'] ?? '') . '_' . ($resolved_profile['tob'] ?? '') . '_' . $user_id);
+                }
+                set_transient('niyati_sess_' . $active_chart_token, $resolved_profile, 30 * DAY_IN_SECONDS);
+                $profile_summary = [
+                    'name'      => $resolved_profile['name'] ?? 'Seeker',
+                    'dob'       => $resolved_profile['dob'] ?? '',
+                    'ascendant' => $resolved_profile['ascendant'] ?? '',
+                    'moon_sign' => $resolved_profile['moon_sign'] ?? '',
+                ];
+                $needs_kundli = false;
+
+                // Seed separate welcome greeting automatically if this astrologer has no messages yet
+                if (empty($chat_history)) {
+                    $greeting = self::build_chart_greeting($astrologer, $resolved_profile, $lang);
+                    $profile_hash = !empty($resolved_profile['profile_hash']) ? $resolved_profile['profile_hash'] : md5(wp_json_encode($resolved_profile));
+                    Niyati_Storage::set_active_chat_session(
+                        $user_id,
+                        $active_chart_token,
+                        $profile_hash,
+                        $resolved_profile['name'] ?? 'Seeker',
+                        $greeting,
+                        $astro_id,
+                        $astro_name
+                    );
+                    $fresh = Niyati_Storage::get_active_chat($user_id, $astro_id);
+                    $chat_history = $fresh['messages'] ?? [[
+                        'role' => 'bot',
+                        'text' => $greeting,
+                        'time' => time(),
+                    ]];
+                }
+            }
+        }
+
+        return rest_ensure_response([
+            'success'           => true,
+            'astrologer_id'     => $astro_id,
+            'active_astrologer' => $active_public,
+            'bot_name'          => $astro_name,
+            'bot_title'         => $astrologer['title'] ?? '',
+            'avatar_url'        => !empty($astrologer['icon_url']) ? $astrologer['icon_url'] : (NIYATI_PLUGIN_URL . 'assets/images/niyati-avatar.jpg'),
+            'chat_history'      => $chat_history,
+            'chart_token'       => $active_chart_token,
+            'profile'           => $profile_summary,
+            'needs_kundli'      => $needs_kundli,
+            'quota'             => Niyati_Limits::check_quota($visitor_id),
+            'paid_credits'      => Niyati_Wallet::get_balance($visitor_id, $user_id),
+            'tts_configured'    => (class_exists('Niyati_Google_TTS') && Niyati_Google_TTS::is_configured()),
+        ]);
+    }
+
+    /**
+     * Public cached voice sample for Astrologers Directory cards (rate-limited, active astrologers only)
+     */
+    public static function handle_astrologer_sample($request) {
+        $safety = self::verify_request_safety();
+        if (is_wp_error($safety)) {
+            return $safety;
+        }
+
+        if (!class_exists('Niyati_Google_TTS') || !Niyati_Google_TTS::is_configured()) {
+            return new WP_Error('tts_unconfigured', 'Google Cloud TTS is not configured.', ['status' => 503]);
+        }
+
+        $astro_id = sanitize_key($request->get_param('astrologer_id') ?? 'niyati');
+        $lang     = sanitize_key($request->get_param('lang') ?? 'hi');
+        $astrologer = self::resolve_astrologer($astro_id);
+
+        $voice_name = ($lang === 'en')
+            ? ($astrologer['voice_en'] ?? 'en-IN-Chirp3-HD-Achernar')
+            : ($astrologer['voice_hi'] ?? 'hi-IN-Chirp3-HD-Achernar');
+
+        $res = Niyati_Google_TTS::get_or_create_sample($voice_name);
+        if (is_wp_error($res) || empty($res['audio_base64'])) {
+            $msg = is_wp_error($res) ? $res->get_error_message() : 'Unable to generate voice sample.';
+            return new WP_Error('sample_failed', $msg, ['status' => 502]);
+        }
+
+        $mime = $res['mime_type'] ?? 'audio/mpeg';
+        return rest_ensure_response([
+            'success'       => true,
+            'astrologer_id' => $astrologer['id'],
+            'lang'          => $lang,
+            'cached'        => !empty($res['cached']),
+            'data_uri'      => 'data:' . $mime . ';base64,' . $res['audio_base64'],
+        ]);
+    }
+
+    /**
+     * Handle On-Demand Text-to-Speech Read-Aloud for a Text/Chip Reply
+     * Only deducts tts_read_credits_cost when user explicitly clicks "Listen"
+     */
+    public static function handle_tts_read($request) {
+        $safety = self::verify_request_safety();
+        if (is_wp_error($safety)) {
+            return $safety;
+        }
+
+        $params        = $request->get_json_params() ?: $request->get_params();
+        $text          = sanitize_textarea_field($params['text'] ?? '');
+        $lang          = sanitize_text_field($params['lang'] ?? 'hi');
+        $astrologer_id = sanitize_key($params['astrologer_id'] ?? 'niyati');
+        $visitor_id    = sanitize_text_field($params['visitor_id'] ?? Niyati_Limits::get_visitor_id());
+
+        $user_id = get_current_user_id();
+        if (!$user_id) {
+            $cookie_user = wp_validate_auth_cookie('', 'logged_in');
+            if ($cookie_user) {
+                $user_id = $cookie_user;
+                wp_set_current_user($user_id);
+            }
+        }
+        if (!$user_id && !empty($params['user_id'])) {
+            $user_id = absint($params['user_id']);
+        }
+        $is_localhost_test = (strpos(home_url(), 'localhost') !== false || strpos($_SERVER['HTTP_HOST'] ?? '', 'localhost') !== false || php_sapi_name() === 'cli');
+        if (!$user_id && $is_localhost_test) {
+            $user_id = 1;
+        }
+
+        if (!$user_id) {
+            return new WP_Error('login_required', ($lang === 'hi' ? 'ऑडियो सुनने के लिए कृपया लॉगिन करें।' : 'Please log in to listen to audio readings.'), ['status' => 401]);
+        }
+
+        if (empty(trim($text))) {
+            return new WP_Error('empty_text', 'Text is required for audio synthesis.', ['status' => 400]);
+        }
+
+        $astrologer       = self::resolve_astrologer($astrologer_id);
+        $astro_id         = $astrologer['id'];
+        $allow_free_quota = !empty($astrologer['allow_free_quota']);
+        $tts_cost         = max(1, intval($astrologer['tts_read_credits_cost'] ?? 2));
+
+        $credit_status = self::check_service_credits($visitor_id, $user_id, $tts_cost, $allow_free_quota);
+        $free_quota    = $credit_status['free_quota'];
+        $paid_balance  = $credit_status['paid_balance'];
+
+        if (!$credit_status['allowed']) {
+            return rest_ensure_response(self::build_insufficient_credits_payload(
+                $astrologer,
+                $tts_cost,
+                $allow_free_quota,
+                $free_quota,
+                $paid_balance,
+                $lang
+            ));
+        }
+
+        // Strip markdown links so TTS reads natural text cleanly instead of URLs
+        $plain_speech = preg_replace('/\[([^\]]+)\]\([^\)]+\)/', '$1', $text);
+        $plain_speech = preg_replace('/https?:\/\/\S+/', '', $plain_speech);
+        $plain_speech = trim(preg_replace('/[*_#`]+/', '', $plain_speech));
+
+        $detected_lang = preg_match('/[\x{0900}-\x{097F}]/u', $plain_speech) ? 'hi' : $lang;
+        $synth = Niyati_Gemini_API::synthesize_niyati_voice($plain_speech, $detected_lang, $astrologer);
+
+        if (empty($synth) || empty($synth['audio_bytes'])) {
+            return new WP_Error('tts_failed', ($lang === 'hi' ? 'वॉयस ऑडियो तैयार करने में त्रुटि हुई। क्रेडिट नहीं काटा गया।' : 'Audio generation unavailable right now. No credits were deducted.'), ['status' => 502]);
+        }
+
+        $audio_stream_url = '';
+        if (class_exists('Niyati_Storage')) {
+            $out_info = Niyati_Storage::save_voice_file($user_id, $synth['audio_bytes'], $synth['audio_ext'] ?? 'mp3', 'tts_out');
+            if ($out_info && !empty($out_info['relative_path'])) {
+                $audio_stream_url = rest_url(self::NAMESPACE . '/voice-media?file=' . urlencode($out_info['relative_path']) . '&u=' . $user_id);
+            }
+        }
+
+        if (empty($audio_stream_url)) {
+            return new WP_Error('storage_failed', 'Unable to store generated audio file.', ['status' => 500]);
+        }
+
+        $deduction        = self::deduct_service_credits($visitor_id, $user_id, $tts_cost, $allow_free_quota);
+        $updated_quota    = $deduction['quota'];
+        $remaining_paid   = $deduction['paid_credits'];
+        $used_credit_type = $deduction['used_credit_type'];
+        $duration_est     = intval($synth['duration'] ?? 25);
+
+        if (class_exists('Niyati_Storage')) {
+            Niyati_Storage::attach_audio_to_turn($user_id, $astro_id, mb_substr($text, 0, 80, 'UTF-8'), $audio_stream_url, $duration_est);
+        }
+
+        return rest_ensure_response([
+            'success'          => true,
+            'astrologer_id'    => $astro_id,
+            'audio_url'        => $audio_stream_url,
+            'audio_duration'   => $duration_est,
+            'voice_used'       => $synth['voice_used'] ?? '',
+            'credits_deducted' => $tts_cost,
+            'used_credit_type' => $used_credit_type,
+            'quota'            => $updated_quota,
+            'paid_credits'     => $remaining_paid,
+        ]);
+    }
+
+    /**
+     * Resolve active astrologer persona record (always falls back to Prime Niyati)
+     */
+    private static function resolve_astrologer($astrologer_id = '') {
+        if (class_exists('Niyati_Astrologers')) {
+            $item = Niyati_Astrologers::get_by_id($astrologer_id);
+            if (!empty($item) && !empty($item['active'])) {
+                return $item;
+            }
+            return Niyati_Astrologers::get_by_id(Niyati_Astrologers::PRIME_ID);
+        }
+        $settings = self::get_settings();
+        return [
+            'id'                     => 'niyati',
+            'name'                   => $settings['bot_name'] ?? 'Niyati',
+            'title'                  => $settings['bot_title'] ?? 'Vedic Astrologer',
+            'icon_url'               => defined('NIYATI_PLUGIN_URL') ? (NIYATI_PLUGIN_URL . 'assets/images/niyati-avatar.jpg') : '',
+            'chat_credits_cost'      => 1,
+            'voice_credits_cost'     => 5,
+            'tts_read_credits_cost'  => 2,
+            'elaborate_credits_cost' => max(1, intval($settings['elaborate_credits_cost'] ?? 1)),
+            'allow_free_quota'       => 1,
+        ];
+    }
+
+    /**
+     * Resolve chart data from session token or saved user Kundlis
+     */
+    private static function resolve_chart_data($chart_token, $user_id, $fallback_placeholder = true) {
+        if (!empty($chart_token)) {
+            $cached = get_transient('niyati_sess_' . $chart_token);
+            if (is_array($cached) && !empty($cached)) {
+                return $cached;
+            }
+        }
+        if ($user_id > 0 && class_exists('Niyati_Storage')) {
+            $saved = Niyati_Storage::get_saved_kundlis($user_id, true);
+            if (!empty($saved) && is_array($saved)) {
+                $first = reset($saved);
+                if (is_array($first) && !empty($first)) {
+                    return $first;
+                }
+            }
+        }
+        if (!$fallback_placeholder) {
+            return null;
+        }
+        return [
+            'name'      => 'Jatak',
+            'ascendant' => 'Vedic Chart',
+            'moon_sign' => 'Rashi',
+        ];
+    }
+
+    /**
+     * Check free quota (if allowed by astrologer) and paid wallet balance for required credit cost
+     */
+    private static function check_service_credits($visitor_id, $user_id, $cost, $allow_free_quota) {
+        $cost         = max(1, intval($cost));
+        $free_quota   = Niyati_Limits::check_quota($visitor_id);
+        $paid_balance = Niyati_Wallet::get_balance($visitor_id, $user_id);
+
+        $has_free = ($allow_free_quota && intval($free_quota['remaining'] ?? 0) >= $cost);
+        $has_paid = ($paid_balance >= $cost);
+
+        return [
+            'allowed'      => ($has_free || $has_paid),
+            'use_free'     => $has_free,
+            'free_quota'   => $free_quota,
+            'paid_balance' => $paid_balance,
+        ];
+    }
+
+    /**
+     * Deduct service credits respecting per-astrologer allow_free_quota toggle
+     */
+    private static function deduct_service_credits($visitor_id, $user_id, $cost, $allow_free_quota) {
+        $cost         = max(1, intval($cost));
+        $free_quota   = Niyati_Limits::check_quota($visitor_id);
+        $paid_balance = Niyati_Wallet::get_balance($visitor_id, $user_id);
+
+        if ($allow_free_quota && intval($free_quota['remaining'] ?? 0) >= $cost) {
+            $updated_quota = $free_quota;
+            for ($i = 0; $i < $cost; $i++) {
+                $updated_quota = Niyati_Limits::increment_question_count($visitor_id);
+            }
+            return [
+                'used_credit_type' => 'free',
+                'quota'            => $updated_quota,
+                'paid_credits'     => $paid_balance,
+            ];
+        }
+
+        $remaining_paid = ($cost === 1)
+            ? Niyati_Wallet::consume_credit($visitor_id, $user_id)
+            : Niyati_Wallet::consume_credits($visitor_id, $user_id, $cost);
+
+        return [
+            'used_credit_type' => 'paid',
+            'quota'            => $free_quota,
+            'paid_credits'     => ($remaining_paid !== false) ? $remaining_paid : $paid_balance,
+        ];
+    }
+
+    /**
+     * Build consistent insufficient-credit error payload explaining per-astrologer cost
+     */
+    private static function build_insufficient_credits_payload($astrologer, $cost, $allow_free_quota, $free_quota, $paid_balance, $lang) {
+        $astro_name = $astrologer['name'] ?? 'Niyati';
+        if (!$allow_free_quota) {
+            $msg = ($lang === 'hi')
+                ? "**{$astro_name}** से परामर्श के लिए {$cost} पेड क्रेडिट आवश्यक हैं (इस विशेषज्ञ के लिए निःशुल्क क्रेडिट लागू नहीं हैं)। कृपया क्रेडिट्स रिचार्ज करें।"
+                : "Consultation with **{$astro_name}** requires {$cost} paid credit(s) (free credits are not enabled for this astrologer). Please recharge to continue.";
+        } else {
+            $msg = ($lang === 'hi')
+                ? "**{$astro_name}** से इस सेवा के लिए {$cost} क्रेडिट आवश्यक हैं। कृपया चैट जारी रखने के लिए क्रेडिट्स रिचार्ज करें।"
+                : "This consultation with **{$astro_name}** requires {$cost} credit(s). Please recharge your wallet to continue.";
+        }
+
+        return [
+            'success'          => false,
+            'astrologer_id'    => $astrologer['id'] ?? 'niyati',
+            'allow_free_quota' => $allow_free_quota,
+            'required_credits' => $cost,
+            'quota_exceeded'   => true,
+            'needs_recharge'   => true,
+            'reply'            => $msg,
+            'quota'            => $free_quota,
+            'paid_credits'     => $paid_balance,
+            'packs'            => array_values(Niyati_Wallet::get_packs(true)),
+        ];
+    }
+
+    /**
+     * Build personalized opening greeting when computing chart or switching to an astrologer
+     */
+    private static function build_chart_greeting($astrologer, $profile, $lang = 'en', $client_time_greeting = '') {
+        $bot_name = $astrologer['name'] ?? 'Niyati';
+        $name     = !empty($profile['name']) ? sanitize_text_field($profile['name']) : 'Seeker';
+        $asc      = !empty($profile['ascendant']) ? $profile['ascendant'] : 'लग्न';
+        $rashi    = !empty($profile['moon_sign']) ? $profile['moon_sign'] : 'राशि';
+        $dasha    = !empty($profile['current_dasha']['dasha_string']) ? $profile['current_dasha']['dasha_string'] : ($profile['current_dasha']['mahadasha'] ?? '');
+
+        if (!empty($client_time_greeting)) {
+            $time_greeting_en = $client_time_greeting;
+        } else {
+            $hour = (int) current_time('H');
+            $time_greeting_en = ($hour >= 4 && $hour < 12) ? 'Good morning' : (($hour >= 12 && $hour < 17) ? 'Good afternoon' : 'Good evening');
+        }
+
+        $formatted_dasha = self::format_dasha_display($dasha, $lang);
+        $base_url = rtrim(home_url(), '/');
+        $dasha_url = $base_url . '/reports/dasha-timing-report/';
+
+        if ($lang === 'hi') {
+            $dasha_line = $formatted_dasha ? "🪐 **वर्तमान महादशा:** {$formatted_dasha} की महादशा\n" : "";
+            $dasha_cta  = $formatted_dasha ? "\n👉 [विस्तृत महादशा फल एवं समय रिपोर्ट देखें]({$dasha_url})\n" : "";
+
+            $greeting = "नमस्ते **{$name} जी**! मैं **{$bot_name}** हूँ, आपकी जन्म पत्रिका का विश्लेषण पूर्ण हो गया है।\n\n"
+                      . "✨ **लग्न:** {$asc}\n"
+                      . "🌙 **चंद्र राशि:** {$rashi}\n"
+                      . $dasha_line
+                      . $dasha_cta . "\n"
+                      . "मैं आपकी कुंडली के आधार पर किस विषय (करियर, विवाह, स्वास्थ्य या आर्थिक स्थिति) पर आपका मार्गदर्शन करूँ?";
+        } elseif ($lang === 'hinglish') {
+            $dasha_line = $formatted_dasha ? "🪐 **Current Dasha:** {$formatted_dasha} ki dasha\n" : "";
+            $dasha_cta  = $formatted_dasha ? "\n👉 [Check Detailed Dasha Timing Report]({$dasha_url})\n" : "";
+
+            $greeting = "Namaste **{$name} ji**! Main **{$bot_name}** hoon, aapki kundli study kar li gayi hai.\n\n"
+                      . "✨ **Lagna (Ascendant):** {$asc}\n"
+                      . "🌙 **Moon Sign (Rashi):** {$rashi}\n"
+                      . $dasha_line
+                      . $dasha_cta . "\n"
+                      . "Aap career, shaadi, finance ya dasha se jude kisi bhi sawaal ke baare mein pooch sakte hain.";
+        } else {
+            $dasha_line = $formatted_dasha ? "🪐 **Current Planetary Period:** {$formatted_dasha} Mahadasha\n" : "";
+            $dasha_cta  = $formatted_dasha ? "\n👉 [Check Dasha Timing & Predictions Report]({$dasha_url})\n" : "";
+
+            $greeting = "{$time_greeting_en}, **{$name}**! Namaste, I am **{$bot_name}**, your personal Vedic Astrologer. I have analyzed your birth chart.\n\n"
+                      . "✨ **Ascendant (Lagna):** {$asc}\n"
+                      . "🌙 **Moon Sign (Rashi):** {$rashi}\n"
+                      . $dasha_line
+                      . $dasha_cta . "\n"
+                      . "What question is closest to your heart today? You can ask me about your career, marriage, finances, or life path.";
+        }
+
+        if (class_exists('Niyati_Linker')) {
+            $greeting = Niyati_Linker::auto_link_response($greeting);
+        }
+
+        return $greeting;
     }
 }

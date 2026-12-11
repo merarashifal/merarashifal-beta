@@ -3541,5 +3541,321 @@ button.niyati-chip:active,
     box-shadow: none;
 }
 
+/* Header Experts Switcher Button & Prime Pill */
+.niyati-header-pill-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    background: rgba(255, 255, 255, 0.16);
+    color: #FFFFFF;
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.18s ease, transform 0.15s ease;
+    line-height: 1.2;
+    margin-right: 2px;
+}
+
+.niyati-header-pill-btn:hover {
+    background: rgba(255, 255, 255, 0.28);
+    transform: translateY(-1px);
+}
+
+.niyati-prime-pill {
+    display: inline-block;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.4px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #FDE68A, #F59E0B);
+    color: #78350F;
+    vertical-align: middle;
+    margin-left: 4px;
+}
+
+/* Astrologers Switcher Drawer */
+.niyati-experts-banner {
+    background: #FFFBEB;
+    border-bottom: 1px solid #FDE68A;
+    color: #92400E;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 8px 14px;
+    text-align: center;
+}
+
+.niyati-experts-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    background: #FAF8F5;
+}
+
+.niyati-expert-card {
+    background: #FFFFFF;
+    border: 1.5px solid #E5E7EB;
+    border-radius: 14px;
+    padding: 12px 14px;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.niyati-expert-card.is-current {
+    border-color: #D97706;
+    background: linear-gradient(180deg, #FFFDF7 0%, #FFFFFF 100%);
+    box-shadow: 0 4px 14px rgba(217, 119, 6, 0.12);
+}
+
+.niyati-expert-top {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+}
+
+.niyati-expert-avatar {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 2px solid #FDBA74;
+    flex-shrink: 0;
+}
+
+.niyati-expert-meta {
+    min-width: 0;
+    flex: 1;
+}
+
+.niyati-expert-name-row {
+    font-size: 14.5px;
+    color: #1E293B;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.niyati-expert-title {
+    font-size: 12px;
+    color: #64748B;
+    margin-top: 1px;
+}
+
+.niyati-expert-stats {
+    font-size: 11.5px;
+    color: #9A3412;
+    font-weight: 600;
+    margin-top: 3px;
+}
+
+.niyati-expert-bio {
+    font-size: 12.2px;
+    color: #475569;
+    line-height: 1.45;
+    margin: 8px 0 6px 0;
+}
+
+.niyati-expert-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-bottom: 8px;
+}
+
+.niyati-expert-tag {
+    font-size: 10.5px;
+    background: #FFF7ED;
+    color: #9A3412;
+    border: 1px solid #FED7AA;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-weight: 600;
+}
+
+.niyati-expert-rates {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #334155;
+    background: #F8FAFC;
+    padding: 6px 8px;
+    border-radius: 8px;
+}
+
+.niyati-expert-free {
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 1px 7px;
+    border-radius: 999px;
+    margin-left: auto;
+}
+
+.niyati-expert-free.yes {
+    background: #DCFCE7;
+    color: #166534;
+}
+
+.niyati-expert-free.no {
+    background: #FEE2E2;
+    color: #991B1B;
+}
+
+.niyati-expert-reviews {
+    margin-top: 8px;
+    padding: 6px 9px;
+    background: #FFFBEB;
+    border-left: 3px solid #F59E0B;
+    border-radius: 6px;
+    font-size: 11.5px;
+    color: #475569;
+}
+
+.niyati-expert-quote + .niyati-expert-quote {
+    margin-top: 4px;
+}
+
+.niyati-expert-footer {
+    margin-top: 10px;
+}
+
+.niyati-expert-select-btn {
+    width: 100%;
+    padding: 8px 12px;
+    border-radius: 10px;
+    border: none;
+    background: linear-gradient(135deg, #F58220 0%, #B45309 100%);
+    color: #FFFFFF;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: opacity 0.18s ease, transform 0.15s ease;
+}
+
+.niyati-expert-select-btn:hover:not(:disabled) {
+    opacity: 0.94;
+    transform: translateY(-1px);
+}
+
+.niyati-expert-select-btn.current,
+.niyati-expert-select-btn:disabled {
+    background: #E2E8F0;
+    color: #334155;
+    cursor: default;
+}
+
+/* On-Demand Read-Aloud TTS Prompt */
+.niyati-tts-prompt-wrap {
+    margin-top: 7px;
+}
+
+.niyati-btn-tts-read {
+    background: #FFF7ED;
+    color: #9A3412;
+    border: 1px solid #FDBA74;
+    border-radius: 999px;
+    padding: 5px 12px;
+    font-size: 11.8px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.niyati-btn-tts-read:hover:not(:disabled) {
+    background: #FFEDD5;
+    transform: translateY(-1px);
+}
+
+.niyati-btn-tts-read:disabled {
+    opacity: 0.7;
+    cursor: wait;
+}
+
+/* Product / Service Keyword CTA Cards */
+.niyati-cta-cards-wrap {
+    margin-top: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.niyati-product-cta-card {
+    background: #FFFFFF;
+    border: 1.5px solid #FDBA74;
+    border-radius: 12px;
+    padding: 10px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    box-shadow: 0 2px 8px rgba(234, 88, 12, 0.08);
+}
+
+.niyati-product-cta-main {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    flex: 1;
+}
+
+.niyati-product-cta-img {
+    width: 40px;
+    height: 40px;
+    border-radius: 8px;
+    object-fit: cover;
+    flex-shrink: 0;
+}
+
+.niyati-product-cta-copy {
+    min-width: 0;
+}
+
+.niyati-product-cta-title {
+    font-size: 12.8px;
+    font-weight: 700;
+    color: #7A1F3D;
+    line-height: 1.3;
+}
+
+.niyati-product-cta-price {
+    display: inline-block;
+    background: #FEF3C7;
+    color: #92400E;
+    font-size: 10.5px;
+    font-weight: 800;
+    padding: 1px 6px;
+    border-radius: 999px;
+    margin-left: 6px;
+}
+
+.niyati-product-cta-sub {
+    font-size: 11.5px;
+    color: #64748B;
+    margin-top: 2px;
+    line-height: 1.3;
+}
+
+.niyati-product-cta-btn {
+    background: linear-gradient(135deg, #F58220 0%, #B45309 100%);
+    color: #FFFFFF !important;
+    text-decoration: none !important;
+    padding: 7px 13px;
+    border-radius: 999px;
+    font-size: 11.8px;
+    font-weight: 700;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+
 
 

@@ -1488,6 +1488,20 @@ class MR_Report_Embed {
         $payment_id  = sanitize_text_field($_POST['payment_id'] ?? '');
         $signature   = sanitize_text_field($_POST['signature'] ?? '');
 
+        if (empty($order_id) || empty($payment_id) || empty($signature)) {
+            wp_send_json_error(['message' => 'Missing Razorpay payment verification parameters.'], 400);
+        }
+
+        $secret = class_exists('MR_Razorpay') ? MR_Razorpay::get_secret() : (defined('Razorpay_Live_Secret_Key') ? Razorpay_Live_Secret_Key : '');
+        if (empty($secret)) {
+            wp_send_json_error(['message' => 'Payment verification configuration missing.'], 500);
+        }
+
+        $expected_sig = hash_hmac('sha256', $order_id . '|' . $payment_id, $secret);
+        if (!hash_equals($expected_sig, $signature)) {
+            wp_send_json_error(['message' => 'Invalid payment signature. Verification failed.'], 403);
+        }
+
         if (class_exists('MR_Transactions')) {
             MR_Transactions::complete_transaction(
                 !empty($internal_id) ? $internal_id : $order_id,

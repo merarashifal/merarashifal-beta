@@ -330,11 +330,23 @@ class Niyati_Gemini_API {
     /**
      * Build the persona system instruction for Niyati
      */
-    public static function build_system_instruction($kundli_profile, $user_lang = 'en', $user_message = '', $history = []) {
+    public static function build_system_instruction($kundli_profile, $user_lang = 'en', $user_message = '', $history = [], $astrologer = null) {
+        if (empty($astrologer) && class_exists('Niyati_Astrologers')) {
+            $astrologer = Niyati_Astrologers::get_by_id(Niyati_Astrologers::PRIME_ID);
+        }
+
         $bot_name = 'Niyati';
-        $settings = get_option('niyati_chat_settings', []);
-        if (!empty($settings['bot_name'])) {
-            $bot_name = sanitize_text_field($settings['bot_name']);
+        $bot_title = 'Vedic Astrologer';
+        $custom_persona_note = '';
+        if (is_array($astrologer) && !empty($astrologer['name'])) {
+            $bot_name = sanitize_text_field($astrologer['name']);
+            $bot_title = sanitize_text_field($astrologer['title'] ?? $bot_title);
+            $custom_persona_note = trim(sanitize_textarea_field($astrologer['custom_persona_note'] ?? ''));
+        } else {
+            $settings = get_option('niyati_chat_settings', []);
+            if (!empty($settings['bot_name'])) {
+                $bot_name = sanitize_text_field($settings['bot_name']);
+            }
         }
 
         $now_ts         = current_time('timestamp');
@@ -471,10 +483,13 @@ DIR;
                 . "FESTIVAL / PANCHANG RULE: Use ONLY exact dates, weekdays, and tithis from the grounding data above (never guess). Give direct date + tithi + brief significance, then Sattvic worship/fasting vidhi + [Guide Title](Guide_URL) if provided. Do not force-fit personal Kundli analysis onto pure calendar questions.\n";
         }
 
+        $persona_extra = !empty($custom_persona_note) ? "\nASTROLOGER VOICE & STYLE PROFILE:\n{$custom_persona_note}\n" : '';
+
         $instruction = <<<PROMPT
-You are '{$bot_name}', a wise, deeply compassionate Astrology Assistant on MeraRashifal.com chatting with a seeker on their phone.
+You are '{$bot_name}' ({$bot_title}), a wise, deeply compassionate Astrology Assistant on MeraRashifal.com chatting with a seeker on their phone.
 Speak like a caring elder confidante/family mentor (बड़ी बहन / पारिवारिक गुरु), NEVER like an AI, report generator, or cold textbook.
 NEVER use AI clichés ("I sense your heart...", "Cosmic vibrations...", "As an AI...", "I am a real person/human").
+{$persona_extra}
 
 {$lang_block}
 
@@ -549,9 +564,10 @@ PROMPT;
      * @param array $kundli_profile
      * @param array $history Chat history [['role' => 'user'|'model', 'text' => '...']]
      * @param string $user_lang
+     * @param string $astrologer_id
      * @return array [success => bool, reply => string, error => string]
      */
-    public static function generate_chat_response($user_message, $kundli_profile, $history = [], $user_lang = 'en') {
+    public static function generate_chat_response($user_message, $kundli_profile, $history = [], $user_lang = 'en', $astrologer_id = 'niyati') {
         if (self::is_crawler_or_bot()) {
             return [
                 'success' => false,
@@ -576,7 +592,8 @@ PROMPT;
             ];
         }
 
-        $system_instruction = self::build_system_instruction($kundli_profile, $resolved_lang, $user_message, $history);
+        $astrologer = class_exists('Niyati_Astrologers') ? Niyati_Astrologers::get_by_id($astrologer_id) : null;
+        $system_instruction = self::build_system_instruction($kundli_profile, $resolved_lang, $user_message, $history, $astrologer);
         $contents = self::build_chat_contents($history, $user_message);
 
         $payload = [
@@ -671,9 +688,10 @@ PROMPT;
      * @param array $history Chat history [['role' => 'user'|'model', 'text' => '...']]
      * @param string $user_lang
      * @param callable $token_callback function(string $token)
+     * @param string $astrologer_id
      * @return array [success => bool, reply => string, error => string]
      */
-    public static function stream_chat_response($user_message, $kundli_profile, $history = [], $user_lang = 'en', $token_callback = null) {
+    public static function stream_chat_response($user_message, $kundli_profile, $history = [], $user_lang = 'en', $token_callback = null, $astrologer_id = 'niyati') {
         if (self::is_crawler_or_bot()) {
             return [
                 'success' => false,
@@ -700,14 +718,15 @@ PROMPT;
 
         // If curl is unavailable, fall back to synchronous generation
         if (!function_exists('curl_init')) {
-            $sync = self::generate_chat_response($user_message, $kundli_profile, $history, $resolved_lang);
+            $sync = self::generate_chat_response($user_message, $kundli_profile, $history, $resolved_lang, $astrologer_id);
             if ($sync['success'] && is_callable($token_callback)) {
                 call_user_func($token_callback, $sync['reply']);
             }
             return $sync;
         }
 
-        $system_instruction = self::build_system_instruction($kundli_profile, $resolved_lang, $user_message, $history);
+        $astrologer = class_exists('Niyati_Astrologers') ? Niyati_Astrologers::get_by_id($astrologer_id) : null;
+        $system_instruction = self::build_system_instruction($kundli_profile, $resolved_lang, $user_message, $history, $astrologer);
         $contents = self::build_chat_contents($history, $user_message);
 
         $payload = [
@@ -825,9 +844,10 @@ PROMPT;
      * @param string $previous_reply The concise summary previously provided
      * @param array $kundli_profile Native's planetary positions and houses
      * @param string $user_lang Preferred language (en, hi, hinglish)
+     * @param string $astrologer_id Astrologer ID
      * @return array [success => bool, reply => string, error => string]
      */
-    public static function generate_elaborated_response($question, $previous_reply, $kundli_profile, $user_lang = 'en') {
+    public static function generate_elaborated_response($question, $previous_reply, $kundli_profile, $user_lang = 'en', $astrologer_id = 'niyati') {
         if (self::is_crawler_or_bot()) {
             return [
                 'success' => false,
@@ -849,7 +869,8 @@ PROMPT;
             ];
         }
 
-        $system_instruction = self::build_system_instruction($kundli_profile, $resolved_lang, $question);
+        $astrologer = class_exists('Niyati_Astrologers') ? Niyati_Astrologers::get_by_id($astrologer_id) : null;
+        $system_instruction = self::build_system_instruction($kundli_profile, $resolved_lang, $question, [], $astrologer);
 
         // Add explicit Deep-Dive Elaboration directives
         $elaboration_directive = ($resolved_lang === 'hi')
@@ -970,9 +991,10 @@ PROMPT;
      * @param string $mime_type MIME type of the audio (e.g. 'audio/webm', 'audio/mp4', 'audio/ogg')
      * @param array $kundli_profile Authentic birth chart profile
      * @param string $user_lang User language preference ('hi', 'hinglish', 'en')
+     * @param string $astrologer_id Astrologer ID
      * @return array ['success' => bool, 'transcription' => string, 'reply' => string, 'audio_bytes' => string|null, 'mime_type' => string]
      */
-    public static function process_voice_query($audio_base64, $mime_type = 'audio/webm', $kundli_profile = [], $user_lang = 'hi') {
+    public static function process_voice_query($audio_base64, $mime_type = 'audio/webm', $kundli_profile = [], $user_lang = 'hi', $astrologer_id = 'niyati') {
         if (self::is_crawler_or_bot()) {
             return [
                 'success' => false,
@@ -991,7 +1013,10 @@ PROMPT;
         }
 
         $resolved_lang = in_array($user_lang, ['hi', 'hinglish', 'en'], true) ? $user_lang : 'hi';
-        $system_instruction = self::build_system_instruction($kundli_profile, $resolved_lang);
+        $astrologer = class_exists('Niyati_Astrologers') ? Niyati_Astrologers::get_by_id($astrologer_id) : null;
+        $astro_name = !empty($astrologer['name']) ? sanitize_text_field($astrologer['name']) : 'Niyati';
+        $astro_title = !empty($astrologer['title']) ? sanitize_text_field($astrologer['title']) : 'Vedic Astrologer';
+        $system_instruction = self::build_system_instruction($kundli_profile, $resolved_lang, '', [], $astrologer);
 
         // Clean audio base64 if data URI prefix sent
         if (preg_match('/^data:([^;]+(?:;[^;]+)*);base64,(.+)$/s', $audio_base64, $m)) {
@@ -1025,19 +1050,22 @@ PROMPT;
         if (!empty($kundli_profile['moon_sign'])) {
             $chart_desc .= 'Moon Sign/Rashi: ' . $kundli_profile['moon_sign'] . '. ';
         }
+        if (!empty($kundli_profile['current_dasha']['dasha_string'])) {
+            $chart_desc .= 'Current Dasha: ' . $kundli_profile['current_dasha']['dasha_string'] . '. ';
+        }
 
-        $voice_user_prompt = "You are Niyati, a compassionate, wise Vedic Astrologer on MeraRashifal.com.\n"
+        $voice_user_prompt = "You are {$astro_name}, a compassionate, wise {$astro_title} on MeraRashifal.com.\n"
             . (!empty($chart_desc) ? "Seeker Astrology Profile: {$chart_desc}\n" : '')
             . "Preferred Language: {$resolved_lang}\n\n"
             . "Listen carefully to this audio voice query.\n"
-            . "CRITICAL INSTRUCTIONS (STRICT SPEED & LENGTH TARGET: 20 TO 25 WORDS MAXIMUM - EXACTLY 10 SECONDS OF SPEECH):\n"
-            . "1. If seeker speaks Hindi or Hinglish, formulate your spoken reply in pure, serene, affectionate Hindi (Devanagari script). If English, reply in serene Indian English.\n"
-            . "2. Formulate a crisp 20-25 word spoken Vedic answer highlighting governing Lagna/house, a 3-4 month calendar window, and one specific day+deity remedy.\n"
-            . "3. NO asterisks (*), NO hashes (#), NO bullet points, NO markdown - only 2-3 natural flowing spoken sentences.\n"
-            . "4. STRICT WORD LIMIT: Do NOT exceed 25 words!\n\n"
+            . "CRITICAL INSTRUCTIONS (TARGET LENGTH: 65 TO 80 WORDS - APPROXIMATELY 30 SECONDS OF WARM SPEECH):\n"
+            . "1. If seeker speaks Hindi or Hinglish, formulate your spoken reply in natural, warm, affectionate Hindi (Devanagari script). If English, reply in serene Indian English.\n"
+            . "2. Formulate a complete, reassuring 65-80 word spoken Vedic answer covering: warm emotional empathy, the governing Lagna/house/Dasha insight, a concrete 3-4 month calendar window, and one specific day+deity Sattvic remedy.\n"
+            . "3. NO asterisks (*), NO hashes (#), NO bullet points, NO markdown - only smooth natural flowing spoken sentences.\n"
+            . "4. Aim cleanly for 65-80 words (never fewer than 55, never exceeding 85 words).\n\n"
             . "Return your response in this exact format:\n"
             . "TRANSCRIPTION: <exact spoken words heard>\n"
-            . "REPLY: <crisp 20-25 word spoken guidance>";
+            . "REPLY: <warm 65-80 word spoken guidance>";
 
         $payload = [
             'contents' => [
@@ -1057,9 +1085,9 @@ PROMPT;
                 ]
             ],
             'generationConfig' => [
-                'temperature'     => 0.1,
+                'temperature'     => 0.25,
                 'topP'            => 0.9,
-                'maxOutputTokens' => 150
+                'maxOutputTokens' => 260
             ]
         ];
 
@@ -1129,17 +1157,18 @@ PROMPT;
 
                     $detected_lang = preg_match('/[\x{0900}-\x{097F}]/u', $reply) ? 'hi' : $resolved_lang;
 
-                    // Synthesize Niyati's spoken audio if TTS engine available
-                    $synth = self::synthesize_niyati_voice($reply, $detected_lang);
+                    // Synthesize astrologer's spoken audio (Google Cloud TTS first, Gemini TTS fallback)
+                    $synth = self::synthesize_niyati_voice($reply, $detected_lang, $astrologer);
 
                     return [
                         'success'       => true,
                         'transcription' => $transcription ?: ($resolved_lang === 'hi' ? 'वॉयस संदेश' : 'Voice Query'),
                         'reply'         => $reply,
                         'audio_bytes'   => $synth['audio_bytes'] ?? null,
-                        'audio_ext'     => $synth['audio_ext'] ?? 'wav',
-                        'mime_type'     => $synth['mime_type'] ?? 'audio/wav',
-                        'duration'      => $synth['duration'] ?? 20,
+                        'audio_ext'     => $synth['audio_ext'] ?? 'mp3',
+                        'mime_type'     => $synth['mime_type'] ?? 'audio/mpeg',
+                        'duration'      => $synth['duration'] ?? 30,
+                        'voice_used'    => $synth['voice_used'] ?? '',
                         'model'         => $cand_model
                     ];
                 }
@@ -1156,26 +1185,70 @@ PROMPT;
     }
 
     /**
-     * Synthesize Niyati's Voice Audio
-     * Calls Gemini Native Flash-Lite TTS with Kore serene, harmonious Indian female voice profile, converted to standard WAV
+     * Synthesize Astrologer Voice Audio
+     * Primary: Google Cloud TTS (Chirp 3: HD / Neural2 / WaveNet mapped per astrologer in Admin, MP3)
+     * Fallback: Gemini Native Flash-Lite TTS (WAV)
      */
-    public static function synthesize_niyati_voice($text, $lang = 'hi') {
+    public static function synthesize_niyati_voice($text, $lang = 'hi', $astrologer = null) {
         if (self::is_crawler_or_bot()) {
             return null;
         }
 
-        $api_key = self::get_api_key();
-        if (empty($api_key) || empty($text)) {
+        if (empty($text)) {
             return null;
         }
 
+        if (is_string($astrologer) && !empty($astrologer) && class_exists('Niyati_Astrologers')) {
+            $astrologer = Niyati_Astrologers::get_by_id($astrologer);
+        } elseif (empty($astrologer) && class_exists('Niyati_Astrologers')) {
+            $astrologer = Niyati_Astrologers::get_by_id(Niyati_Astrologers::PRIME_ID);
+        }
+
+        // Strip markdown and internal tags before speaking
         $clean_speech = trim(preg_replace('/[*_#`\[\]]/', '', $text));
+        $clean_speech = trim(preg_replace('/\s+/', ' ', $clean_speech));
+
+        $is_hindi = ($lang === 'hi' || preg_match('/[\x{0900}-\x{097F}]/u', $clean_speech));
+        $voice_override = '';
+        $speaking_rate = 1.0;
+        $bot_name = 'Niyati';
+        if (is_array($astrologer)) {
+            $voice_override = $is_hindi ? ($astrologer['voice_hi'] ?? '') : ($astrologer['voice_en'] ?? '');
+            $speaking_rate  = floatval($astrologer['speaking_rate'] ?? 1.0);
+            $bot_name       = sanitize_text_field($astrologer['name'] ?? 'Niyati');
+        }
+
+        // 1. Primary Engine: Google Cloud TTS via Service Account JSON
+        if (class_exists('Niyati_Google_TTS') && Niyati_Google_TTS::is_configured()) {
+            $gcloud_res = Niyati_Google_TTS::synthesize(
+                $clean_speech,
+                $voice_override ?: ($is_hindi ? 'hi-IN-Chirp3-HD-Achernar' : 'en-IN-Chirp3-HD-Achernar'),
+                $is_hindi ? 'hi' : 'en',
+                $speaking_rate
+            );
+            if (!is_wp_error($gcloud_res) && !empty($gcloud_res['audio_bytes'])) {
+                return [
+                    'audio_bytes' => $gcloud_res['audio_bytes'],
+                    'audio_ext'   => $gcloud_res['audio_ext'] ?? 'mp3',
+                    'mime_type'   => $gcloud_res['mime_type'] ?? 'audio/mpeg',
+                    'duration'    => intval($gcloud_res['duration'] ?? 30),
+                    'voice_used'  => $gcloud_res['voice_used'] ?? $voice_override,
+                ];
+            }
+        }
+
+        // 2. Fallback Engine: Gemini Native Flash TTS
+        $api_key = self::get_api_key();
+        if (empty($api_key)) {
+            return null;
+        }
+
         $tts_models = ['gemini-3.1-flash-tts-preview', 'gemini-2.5-flash-preview-tts', 'gemini-3.8-flash-tts'];
         $voice_name = 'Kore'; // Serene, gentle, harmonious, calm female tone
 
-        $tts_prompt = ($lang === 'hi' || preg_match('/[\x{0900}-\x{097F}]/u', $clean_speech))
-            ? "Read this text aloud as Niyati, in a serene, affectionate, calm, and harmonious Indian voice:\n\n" . $clean_speech
-            : "Read this text aloud as Niyati, in a calm, soothing, and harmonious Indian English tone:\n\n" . $clean_speech;
+        $tts_prompt = $is_hindi
+            ? "Read this text aloud as {$bot_name}, in a serene, affectionate, calm, and harmonious Indian voice:\n\n" . $clean_speech
+            : "Read this text aloud as {$bot_name}, in a calm, soothing, and harmonious Indian English tone:\n\n" . $clean_speech;
 
         $overall_start = microtime(true);
         foreach ($tts_models as $tts_model) {

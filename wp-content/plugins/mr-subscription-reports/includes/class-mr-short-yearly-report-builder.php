@@ -5,7 +5,7 @@
  * Designed as a high-value, cost-efficient lead magnet:
  * - 5 Strict A4 pages with zero spillover
  * - Option 2 Typography (Poppins + Inter)
- * - VedicAstroAPI D1 & D9 vector Kundali SVGs
+ * - AstroAllAPI D1 & D9 vector Kundali SVGs
  * - Compact AI Synthesis (Under 3 paise / $0.0003 per report)
  * - Approved Statutory Disclaimer & Non-Liability Notice
  * - High-converting upsell to the 24-Page Master Edition
@@ -27,7 +27,7 @@ class MR_Short_Yearly_Report_Builder {
         $logo_uri = MR_Report_Builder::get_logo_data_uri();
         $formatted_dob = date('F j, Y', strtotime(str_replace('/', '-', $dob)));
 
-        // 1. Resolve Vedic Data from VedicAstroAPI (or cached)
+        // 1. Resolve Vedic Data from AstroAllAPI (or cached)
         if (empty($vedic_data)) {
             $coords = MR_Vedic_API::resolve_coordinates($pob);
             $lat = $coords['lat'];
@@ -75,12 +75,12 @@ class MR_Short_Yearly_Report_Builder {
         $takeaways    = $editorial_data['takeaways'] ?? [];
 
         // Dual Sun Signs Calculation
-        $sunsigns = MR_Yearly_Report_Builder::get_sunsigns_info($dob);
+        $sunsigns = MR_Long_Yearly_Report_Builder::get_sunsigns_info($dob);
 
         // Format live SVG charts (guaranteed fallback to authentic vector SVG)
         $format_chart_svg = function($svg_str, $div = 'D1', $max_size = 315) {
             if (empty($svg_str) || stripos($svg_str, '<svg') === false) {
-                $svg_str = MR_Yearly_Report_Builder::render_fallback_kundali_svg($div);
+                $svg_str = MR_Long_Yearly_Report_Builder::render_fallback_kundali_svg($div);
             }
             $clean = preg_replace('/<\?xml[^>]*\?>/i', '', $svg_str);
             $clean = preg_replace('/<!DOCTYPE[^>]*>/i', '', $clean);
@@ -615,7 +615,7 @@ class MR_Short_Yearly_Report_Builder {
 
             <div class="mr-tag-pill">02 · Natal Kundali Architecture</div>
             <h1 class="mr-page-h1">Lagna Kundali (D1) &amp; Navamsha (D9) Divisional Charts</h1>
-            <div class="mr-page-sub">Authentic Astronomical Alignments &amp; Planetary Dignities from VedicAstroAPI</div>
+            <div class="mr-page-sub">Authentic Astronomical Alignments &amp; Planetary Dignities from AstroAllAPI</div>
 
             <!-- Two Charts Side by Side -->
             <div class="mr-grid-2" style="gap:10px; margin-bottom:8px;">

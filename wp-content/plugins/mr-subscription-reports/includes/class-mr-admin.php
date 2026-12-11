@@ -409,10 +409,10 @@ class MR_Admin {
                                 </td>
                             </tr>
 
-                            <!-- VedicAstroAPI Key -->
+                            <!-- AstroAllAPI Key -->
                             <tr>
                                 <th scope="row">
-                                    <label><strong><?php echo esc_html__('VedicAstroAPI Engine', 'merarashifal'); ?></strong></label>
+                                    <label><strong><?php echo esc_html__('AstroAllAPI Engine', 'merarashifal'); ?></strong></label>
                                 </th>
                                 <td>
                                     <div style="margin-bottom:8px;">
@@ -421,10 +421,10 @@ class MR_Admin {
                                         </span>
                                     </div>
                                     <p class="description">
-                                        <?php echo esc_html__('From api.vedicastroapi.com. Calculates D1/D9 diamond charts, planetary coordinates, dashas, doshas, and panchang.', 'merarashifal'); ?>
+                                        <?php echo esc_html__('From api.astroallapi.com. Calculates D1/D9 diamond charts, planetary coordinates, dashas, doshas, and panchang.', 'merarashifal'); ?>
                                     </p>
                                     <button type="button" id="mr-btn-test-vedic" class="button button-secondary" style="margin-top: 8px;">
-                                        <span class="dashicons dashicons-networking" style="vertical-align: middle;"></span> Test VedicAstroAPI Connection
+                                        <span class="dashicons dashicons-networking" style="vertical-align: middle;"></span> Test AstroAllAPI Connection
                                     </button>
                                     <span id="mr-vedic-test-result" style="margin-left: 10px; font-weight: 600;"></span>
                                 </td>
@@ -661,7 +661,7 @@ class MR_Admin {
 
                     <div style="margin-top: 20px; padding: 14px; background: #e0f2fe; border: 1px solid #bae6fd; border-radius: 4px; font-size: 13px; color: #0369a1;">
                         <strong>Publication Workflow:</strong>
-                        <p style="margin: 6px 0 0 0;">1. User inputs birth data.<br>2. VedicAstroAPI computes celestial coordinates.<br>3. Gemini Flash formats the human editorial prose.<br>4. MR_PDF_Engine renders pixel-perfect vector PDF via Local Chrome or Browserless.io.</p>
+                        <p style="margin: 6px 0 0 0;">1. User inputs birth data.<br>2. AstroAllAPI computes celestial coordinates.<br>3. Gemini Flash formats the human editorial prose.<br>4. MR_PDF_Engine renders pixel-perfect vector PDF via Local Chrome or Browserless.io.</p>
                     </div>
                 </div>
             </div>
@@ -700,21 +700,21 @@ class MR_Admin {
                 var $res = $('#mr-vedic-test-result');
 
                 $btn.prop('disabled', true).text('Testing...');
-                $res.html('<span style="color:#666;">Connecting to VedicAstroAPI...</span>');
+                $res.html('<span style="color:#666;">Connecting to AstroAllAPI...</span>');
 
                 $.post(ajaxurl, {
                     action: 'mr_test_vedic_api',
                     api_key: '',
                     nonce: '<?php echo wp_create_nonce("mr_test_api_nonce"); ?>'
                 }, function(resp) {
-                    $btn.prop('disabled', false).html('<span class="dashicons dashicons-networking" style="vertical-align: middle;"></span> Test VedicAstroAPI Connection');
+                    $btn.prop('disabled', false).html('<span class="dashicons dashicons-networking" style="vertical-align: middle;"></span> Test AstroAllAPI Connection');
                     if (resp.success) {
                         $res.html('<span style="color:#10b981; font-weight:bold;">✔ ' + resp.data.message + '</span>');
                     } else {
                         $res.html('<span style="color:#ef4444; font-weight:bold;">✖ ' + resp.data.message + '</span>');
                     }
                 }).fail(function() {
-                    $btn.prop('disabled', false).text('Test VedicAstroAPI Connection');
+                    $btn.prop('disabled', false).text('Test AstroAllAPI Connection');
                     $res.html('<span style="color:#ef4444;">Server network error.</span>');
                 });
             });

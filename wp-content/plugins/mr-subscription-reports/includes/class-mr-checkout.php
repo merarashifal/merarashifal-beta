@@ -2339,6 +2339,15 @@ class MR_Checkout {
                             if (res.success) {
                                 var d = res.data;
 
+                                // Refresh report nonce immediately in case guest-to-user login rotated session cookies
+                                var mrAjaxUrl = (typeof mr_reports_vars !== 'undefined' && mr_reports_vars.ajax_url) ? mr_reports_vars.ajax_url : '<?php echo esc_js(admin_url('admin-ajax.php')); ?>';
+                                $.post(mrAjaxUrl, { action: 'mr_refresh_nonce' }, function(nRes) {
+                                    if (nRes && nRes.success && nRes.data && nRes.data.nonce && typeof mr_reports_vars !== 'undefined') {
+                                        mr_reports_vars.nonce = nRes.data.nonce;
+                                        mr_reports_vars.is_logged_in = !!nRes.data.is_logged_in;
+                                    }
+                                }, 'json');
+
                                 if (freezeOverlay.length) {
                                     $('#mr-unlocking-status-text').html('<i class="fa-solid fa-circle-check" style="color:#059669;"></i> Purchase unlocked successfully! Preparing your report dashboard...');
                                     freezeOverlay.find('.mr-unlocking-spinner').removeClass('fa-circle-notch fa-spin').addClass('fa-circle-check').css('color', '#059669');
@@ -2940,8 +2949,8 @@ class MR_Checkout {
             $user_id = get_current_user_id() ?: 1;
         }
 
-        // Silent login session establishment
-        if ($user_id > 1) {
+        // Silent login session establishment (only if not already logged in as this user)
+        if ($user_id > 1 && get_current_user_id() !== $user_id) {
             wp_clear_auth_cookie();
             wp_set_current_user($user_id);
             wp_set_auth_cookie($user_id, true);

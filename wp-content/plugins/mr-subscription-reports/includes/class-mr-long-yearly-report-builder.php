@@ -2,7 +2,7 @@
 /**
  * Yearly Horoscope Report Builder (Varshaphal) - Master Visual Edition
  * High-legibility editorial design system (Option 2: Poppins + Inter)
- * Integrates live VedicAstroAPI calculations (Lagna, Navamsha, Mahadashas, Planetary Details)
+ * Integrates live AstroAllAPI calculations (Lagna, Navamsha, Mahadashas, Planetary Details)
  * and Gemini AI 2027 synthesis into a visually rich 24-page publication.
  * 
  * Features:
@@ -360,7 +360,7 @@ class MR_Long_Yearly_Report_Builder {
         $dob_dt = DateTime::createFromFormat('d-m-Y', $dob_clean);
         $formatted_dob = $dob_dt ? $dob_dt->format('F j, Y') : (strtotime($dob_clean) ? date('F j, Y', strtotime($dob_clean)) : $dob);
 
-        // 1. Resolve Vedic Data from VedicAstroAPI
+        // 1. Resolve Vedic Data from AstroAllAPI
         if (empty($vedic_data)) {
             $coords = MR_Vedic_API::resolve_coordinates($pob);
             $lat = $coords['lat'];

@@ -23,6 +23,9 @@ class MR_Frontend {
         add_action('wp_ajax_mr_generate_report', [__CLASS__, 'ajax_generate_report']);
         add_action('wp_ajax_nopriv_mr_generate_report', [__CLASS__, 'ajax_generate_report']);
 
+        add_action('wp_ajax_mr_refresh_nonce', [__CLASS__, 'ajax_refresh_nonce']);
+        add_action('wp_ajax_nopriv_mr_refresh_nonce', [__CLASS__, 'ajax_refresh_nonce']);
+
         add_action('wp_ajax_mr_check_report_status', [__CLASS__, 'ajax_check_report_status']);
         add_action('wp_ajax_nopriv_mr_check_report_status', [__CLASS__, 'ajax_check_report_status']);
 
@@ -705,6 +708,26 @@ class MR_Frontend {
                         </div>
                     </div>
 
+                    <!-- Anti-Bot Defense: Invisible Honeypot Trap & Time-Lock Input -->
+                    <div style="position:absolute; left:-9999px; top:-9999px; opacity:0; pointer-events:none;" aria-hidden="true">
+                        <input type="text" name="mr_website_hp" tabindex="-1" autocomplete="off" value="">
+                        <input type="hidden" name="mr_form_open_ts" id="mr_form_open_ts" value="">
+                    </div>
+
+                    <!-- Mandatory DPDP Act 2023 Explicit Consent & Age Affirmation (Only shown for Guests) -->
+                    <?php if (!$user_id): ?>
+                    <div class="mr-form-group mr-dpdp-modal-wrap" style="margin: 18px 0; background: #FFFDF9; border: 1.5px solid #E8DCCF; border-radius: 12px; padding: 13px 15px; transition: border-color 0.2s ease;">
+                        <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer; margin: 0; font-size: 12px; color: #475569; line-height: 1.45; user-select: none;">
+                            <input type="checkbox" id="mr_modal_dpdp_consent" name="dpdp_consent" value="1" required style="width: 17px; height: 17px; accent-color: #F58220; margin-top: 2px; flex-shrink: 0; cursor: pointer;">
+                            <span>
+                                I confirm I am <strong>18+ years of age</strong> and give explicit consent to <strong>MeraRashifal Technologies</strong> to process my birth details, create my secure personal account, and store my astrological chart in accordance with the 
+                                <a href="<?php echo esc_url(home_url('/privacy-policy/')); ?>" target="_blank" style="color: #F58220; text-decoration: underline; font-weight: 600;">Privacy Policy</a> and 
+                                <a href="<?php echo esc_url(home_url('/terms-and-conditions/')); ?>" target="_blank" style="color: #F58220; text-decoration: underline; font-weight: 600;">Terms of Service</a>.
+                            </span>
+                        </label>
+                    </div>
+                    <?php endif; ?>
+
                     <div class="mr-form-actions" style="margin-top:22px;">
                         <button type="submit" class="mr-btn-brand-submit" id="mr-btn-submit-report">
                             <i class="fa-solid fa-wand-magic-sparkles"></i> <span id="mr-btn-submit-report-text">Confirm &amp; Generate Report &rarr;</span>
@@ -1005,9 +1028,11 @@ class MR_Frontend {
     public static function ajax_simulate_payment() {
         check_ajax_referer('mr_reports_nonce', 'nonce');
 
-        // Security check: Simulation strictly forbidden in production
-        if (!defined('WP_DEBUG') || !WP_DEBUG) {
-            wp_send_json_error(['message' => 'Simulated checkout is disabled in production.']);
+        // Security check: Simulation strictly forbidden in production and for non-admins
+        $remote_addr = $_SERVER['REMOTE_ADDR'] ?? '';
+        $is_local_ip = in_array($remote_addr, ['127.0.0.1', '::1'], true);
+        if (!defined('WP_DEBUG') || !WP_DEBUG || !current_user_can('manage_options') || !$is_local_ip) {
+            wp_send_json_error(['message' => 'Simulated checkout is disabled in production.'], 403);
         }
 
         $user_id = get_current_user_id();
@@ -2010,6 +2035,16 @@ class MR_Frontend {
     }
 
     /**
+     * Refresh report nonce for the current browser session (prevents 403 after guest-to-user checkout)
+     */
+    public static function ajax_refresh_nonce() {
+        wp_send_json_success([
+            'nonce'        => wp_create_nonce('mr_reports_nonce'),
+            'is_logged_in' => is_user_logged_in(),
+        ]);
+    }
+
+    /**
      * AJAX handler to generate report
      */
     public static function ajax_generate_report() {
@@ -2045,28 +2080,58 @@ class MR_Frontend {
             }
         }
 
-        if (!$is_free) {
-            // Paid report: Enforce login and payment/token
-            if (!is_user_logged_in()) {
-                $account_url = class_exists('MR_Account_UI') ? MR_Account_UI::get_account_page_url() : home_url('/my-account/');
-                wp_send_json_error([
-                    'message'   => 'Please log in to generate your personalized report.',
-                    'code'      => 'auth_required',
-                    'login_url' => $account_url
-                ]);
+        // 1. Anti-Bot Defense: Honeypot Trap
+        if (!empty($_POST['mr_website_hp'])) {
+            wp_send_json_error(['message' => 'Invalid submission detected.']);
+        }
+
+        // 2. Anti-Bot Defense: Time-Lock Speedrun Check (minimum 1 second required for human interaction)
+        $form_open_ts = intval($_POST['mr_form_open_ts'] ?? 0);
+        if ($form_open_ts > 0 && (time() - $form_open_ts) < 1) {
+            wp_send_json_error(['message' => 'Please take a moment to carefully verify your birth details before confirming.']);
+        }
+
+        // 3. Mandatory DPDP Act 2023 Explicit Consent Verification (for unauthenticated guests)
+        $dpdp_consent = !empty($_POST['dpdp_consent']) && ($_POST['dpdp_consent'] === '1' || $_POST['dpdp_consent'] === 1 || $_POST['dpdp_consent'] === true);
+        if (!is_user_logged_in() && !$dpdp_consent) {
+            wp_send_json_error([
+                'message' => 'Under Indian DPDP regulations, please check the box to confirm you are 18+ and give consent to create your account and process your birth details.',
+                'code'    => 'dpdp_consent_required'
+            ]);
+        }
+
+        // 4. Anti-Abuse Rate Limiting: Burst Protection (Max 5 attempts per 5 mins per IP)
+        $client_ip = sanitize_text_field($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1');
+        $burst_key = 'mr_rate_ip_' . md5($client_ip);
+        $burst_count = intval(get_transient($burst_key) ?: 0);
+        if ($burst_count >= 5) {
+            wp_send_json_error(['message' => 'Too many generation attempts from your network. Please wait 5 minutes before trying again.']);
+        }
+        set_transient($burst_key, $burst_count + 1, 300);
+
+        // 5. Anti-Abuse for Free Promotional Reports: Daily Caps & Disposable Email Filter
+        if ($is_free) {
+            if (!empty($recipient_email)) {
+                $email_domain = strtolower(substr(strrchr($recipient_email, "@"), 1));
+                $disposable_domains = [
+                    'mailinator.com', '10minutemail.com', 'tempmail.com', 'guerrillamail.com',
+                    'sharklasers.com', 'dispostable.com', 'getairmail.com', 'throwawaymail.com',
+                    'yopmail.com', 'temp-mail.org', 'fakeinbox.com', 'trashmail.com'
+                ];
+                if (in_array($email_domain, $disposable_domains, true)) {
+                    wp_send_json_error(['message' => 'Temporary/disposable email addresses are not permitted. Please provide a valid personal email.']);
+                }
+
+                $daily_em_key = 'mr_free_daily_em_' . md5(strtolower($recipient_email));
+                if (intval(get_transient($daily_em_key) ?: 0) >= 1) {
+                    wp_send_json_error(['message' => 'This email address has already received its free promotional report (limit: 1 free report per email). To unlock additional reports, please explore our catalog or sign in.']);
+                }
             }
 
-            $user_id = get_current_user_id();
-
-            if (!class_exists('MR_Tokens') || !MR_Tokens::has_token($user_id, $report_slug)) {
-                wp_send_json_error([
-                    'message' => 'Payment required to generate this report. No active report tokens found. Please complete payment first.',
-                    'code'    => 'payment_required'
-                ]);
+            $daily_ip_key = 'mr_free_daily_ip_' . md5($client_ip);
+            if (intval(get_transient($daily_ip_key) ?: 0) >= 3) {
+                wp_send_json_error(['message' => 'Your network has reached the daily limit for free reports (maximum 3 per day). Please log in or try tomorrow.']);
             }
-        } else {
-            // Free promotional report
-            $user_id = get_current_user_id() ?: 1;
         }
 
         if ($report_slug === 'kundli_matching') {
@@ -2097,6 +2162,52 @@ class MR_Frontend {
             if (!$report_slug || !$person_name || !$dob || !$tob || !$pob) {
                 wp_send_json_error(['message' => 'Please fill in all required birth details.']);
             }
+        }
+
+        // Silent User Authentication / Auto-Registration with Statutory DPDP Consent Audit Trail
+        $recipient_phone = sanitize_text_field($_POST['recipient_phone'] ?? '');
+        $dpdp_extra_meta = [
+            'mr_astro_name'              => $person_name,
+            'mr_astro_gender'            => $gender,
+            'mr_astro_dob'               => $dob,
+            'mr_astro_tob'               => $tob,
+            'mr_astro_pob'               => $pob,
+            'mr_dpdp_account_consent_at' => current_time('mysql'),
+            'mr_dpdp_age_affirmed_18'    => '1',
+            'mr_dpdp_consent_ip'         => $client_ip,
+            'mr_dpdp_consent_user_agent' => sanitize_text_field(substr($_SERVER['HTTP_USER_AGENT'] ?? '', 0, 255)),
+            'mr_dpdp_consent_notice'     => 'Birth Details Modal (Account Creation & Chart Processing)',
+        ];
+
+        if (is_user_logged_in()) {
+            $user_id = get_current_user_id();
+            foreach ($dpdp_extra_meta as $mk => $mv) {
+                update_user_meta($user_id, $mk, $mv);
+            }
+        } elseif (!empty($recipient_email) && is_email($recipient_email) && class_exists('MR_Auth')) {
+            $auth = MR_Auth::get_or_create_user($recipient_email, $recipient_phone, $person_name, $dpdp_extra_meta);
+            $user_id = (!is_wp_error($auth) && !empty($auth['user_id'])) ? $auth['user_id'] : (get_current_user_id() ?: 1);
+        } else {
+            $user_id = get_current_user_id() ?: 1;
+        }
+
+        if (!$is_free) {
+            // Paid report: Enforce token ownership under this user account
+            if (!class_exists('MR_Tokens') || !MR_Tokens::has_token($user_id, $report_slug)) {
+                $checkout_base = class_exists('MR_Checkout') ? MR_Checkout::get_checkout_url() : home_url('/checkout/');
+                $checkout_url  = add_query_arg(['report' => $report_slug], $checkout_base);
+                wp_send_json_error([
+                    'message'      => 'Payment required to generate this report. No active report tokens found. Please complete checkout first.',
+                    'code'         => 'payment_required',
+                    'checkout_url' => $checkout_url,
+                ]);
+            }
+        } else {
+            // Increment daily usage transients for free report
+            $daily_em_key = 'mr_free_daily_em_' . md5(strtolower($recipient_email));
+            set_transient($daily_em_key, intval(get_transient($daily_em_key) ?: 0) + 1, DAY_IN_SECONDS);
+            $daily_ip_key = 'mr_free_daily_ip_' . md5($client_ip);
+            set_transient($daily_ip_key, intval(get_transient($daily_ip_key) ?: 0) + 1, DAY_IN_SECONDS);
         }
 
         // Validate Palm Image before token deduction for Palmistry Report
@@ -2296,24 +2407,29 @@ class MR_Frontend {
             $report_mail_data = [
                 'report_title' => $report_info['name'],
                 'person_name'  => $person_name,
-                'gender'       => $gender,
-                'dob'          => $dob,
-                'tob'          => $tob,
-                'pob'          => $pob,
-                'pdf_filename' => $final_filename,
+                'gender'          => $gender,
+                'dob'             => $dob,
+                'tob'             => $tob,
+                'pob'             => $pob,
+                'pdf_filename'    => $final_filename,
+                'user_id'         => $user_id,
+                'magic_login_url' => ($user_id > 1 && class_exists('MR_Auth')) ? MR_Auth::generate_magic_login_url($user_id, home_url('/my-account/')) : home_url('/my-account/'),
             ];
             MR_Mailer::send_report_ready_email($recipient_email, $report_mail_data, $final_download_url);
         }
 
         $tokens = MR_Tokens::get_user_tokens($user_id);
         $remaining = $tokens[$report_slug]['remaining'] ?? 0;
+        $magic_url = ($user_id > 1 && class_exists('MR_Auth')) ? MR_Auth::generate_magic_login_url($user_id, home_url('/my-account/')) : home_url('/my-account/');
 
         wp_send_json_success([
-            'report_id' => $report_id,
-            'pdf_url' => $final_download_url,
-            'report_title' => $report_info['name'],
-            'person_name' => $person_name,
+            'report_id'        => $report_id,
+            'pdf_url'          => $final_download_url,
+            'report_title'     => $report_info['name'],
+            'person_name'      => $person_name,
             'remaining_tokens' => $remaining,
+            'user_id'          => $user_id,
+            'magic_login_url'  => $magic_url,
         ]);
     }
 

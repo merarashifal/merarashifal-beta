@@ -182,9 +182,30 @@
         isLoggedIn: (window.niyatiConfig && typeof window.niyatiConfig.is_logged_in === 'boolean') ? window.niyatiConfig.is_logged_in : false,
         loginUrl: (window.niyatiConfig && window.niyatiConfig.login_url) ? window.niyatiConfig.login_url : '/wp-login.php',
         chartToken: ((window.niyatiConfig && window.niyatiConfig.is_logged_in) ? (localStorage.getItem('niyati_chart_token') || '') : ''),
+        activeAstrologerId: (function () {
+            try {
+                var m = window.location.search.match(/[?&]astrologer=([a-z0-9_-]+)/i);
+                if (m && m[1]) return m[1].toLowerCase();
+            } catch (e) {}
+            return (window.niyatiConfig && window.niyatiConfig.default_astrologer_id) || 'niyati';
+        })(),
+        pendingAstrologerOpen: (function () {
+            try {
+                var m = window.location.search.match(/[?&]astrologer=([a-z0-9_-]+)/i);
+                if (m && m[1]) return m[1].toLowerCase();
+            } catch (e) {}
+            return '';
+        })(),
+        astrologers: (window.niyatiConfig && Array.isArray(window.niyatiConfig.astrologers)) ? window.niyatiConfig.astrologers : [],
+        activeAstrologer: null,
+        ttsConfigured: !!(window.niyatiConfig && window.niyatiConfig.tts_configured),
         history: ((window.niyatiConfig && window.niyatiConfig.is_logged_in) ? (function () {
             try {
-                var raw = JSON.parse(localStorage.getItem('niyati_chat_history') || '[]');
+                var astroId = (window.niyatiConfig && window.niyatiConfig.default_astrologer_id) || 'niyati';
+                var um = window.location.search.match(/[?&]astrologer=([a-z0-9_-]+)/i);
+                if (um && um[1]) astroId = um[1].toLowerCase();
+                var histKey = (!astroId || astroId === 'niyati') ? 'niyati_chat_history' : ('niyati_chat_history__' + astroId);
+                var raw = JSON.parse(localStorage.getItem(histKey) || '[]');
                 if (Array.isArray(raw)) {
                     return raw.filter(function (m) {
                         return m && m.text && typeof m.text === 'string' && m.text.indexOf('critical error') === -1 && m.text.indexOf('troubleshooting WordPress') === -1;
@@ -214,10 +235,22 @@
         nudgeTimeout: null
     };
 
+    function getHistoryStorageKey(astroId) {
+        var id = astroId || state.activeAstrologerId || 'niyati';
+        return (id === 'niyati') ? 'niyati_chat_history' : ('niyati_chat_history__' + id);
+    }
+
+    function saveLocalHistory() {
+        try {
+            localStorage.setItem(getHistoryStorageKey(), JSON.stringify(state.history));
+        } catch (e) {}
+    }
+
     function clearUserSessionData() {
         try {
             localStorage.removeItem('niyati_chart_token');
             localStorage.removeItem('niyati_birth_data');
+            localStorage.removeItem(getHistoryStorageKey());
             localStorage.removeItem('niyati_chat_history');
             localStorage.removeItem('niyati_last_active_time');
             localStorage.removeItem('niyati_last_greeting_time');
@@ -729,6 +762,7 @@
         el.btnClose = document.getElementById('niyati-btn-close');
         el.btnFullscreen = document.getElementById('niyati-btn-fullscreen');
         el.btnReset = document.getElementById('niyati-btn-reset');
+        el.headerTitle = document.getElementById('niyati-title');
         el.headerSubtitle = document.getElementById('niyati-header-subtitle');
         el.headerAvatar = document.getElementById('niyati-header-avatar');
         el.viewOnboarding = document.getElementById('niyati-view-onboarding');
@@ -810,7 +844,11 @@
     function applyLanguage(lang) {
         var t = i18n[lang] || i18n['en'];
         if (el.launcherLabel) el.launcherLabel.textContent = t.launcherText;
-        if (el.headerSubtitle) el.headerSubtitle.textContent = (lang === 'hi' ? 'वैदिक ज्योतिषी' : 'Vedic Astrologer');
+        if (el.headerSubtitle) {
+            el.headerSubtitle.textContent = (state.activeAstrologer && state.activeAstrologer.title)
+                ? state.activeAstrologer.title
+                : (lang === 'hi' ? 'वैदिक ज्योतिषी' : 'Vedic Astrologer');
+        }
         if (el.btnReset) el.btnReset.title = t.resetTitle;
         if (el.btnHistory) el.btnHistory.title = t.historyBtn || 'Past Consultations';
         if (el.rechargeBtnText) el.rechargeBtnText.textContent = (t.rechargePill || 'Recharge').replace('⚡', '').trim();
@@ -1629,10 +1667,161 @@
         el.savedProfilesWrap.style.display = 'block';
     }
 
+    function getActiveAstrologer() {
+        if (state.activeAstrologer && state.activeAstrologer.id === state.activeAstrologerId) {
+            return state.activeAstrologer;
+        }
+        var found = null;
+        if (Array.isArray(state.astrologers)) {
+            for (var i = 0; i < state.astrologers.length; i++) {
+                if (state.astrologers[i].id === state.activeAstrologerId) {
+                    found = state.astrologers[i];
+                    break;
+                }
+            }
+            if (!found && state.astrologers.length > 0) {
+                found = state.astrologers[0];
+            }
+        }
+        if (found) state.activeAstrologer = found;
+        return found;
+    }
+
+    function applyAstrologerUI(astro) {
+        if (!astro) astro = getActiveAstrologer();
+        if (!astro) return;
+        state.activeAstrologer = astro;
+        state.activeAstrologerId = astro.id || 'niyati';
+        try { localStorage.setItem('niyati_active_astrologer', state.activeAstrologerId); } catch (e) {}
+
+        var aName = astro.name || config.bot_name || 'Niyati';
+        var aTitle = astro.title || (state.lang === 'hi' ? 'वैदिक ज्योतिषी' : 'Vedic Astrologer');
+        var aAvatar = astro.icon_url || config.avatar_url || '/wp-content/plugins/niyati-ai-astrology-chat/assets/images/niyati-avatar.jpg';
+
+        state.avatarUrl = aAvatar;
+        if (config) {
+            config.bot_name = aName;
+            config.avatar_url = aAvatar;
+        }
+        if (el.headerTitle) {
+            el.headerTitle.innerHTML = escapeHTML(aName) + (astro.is_prime ? ' <span class="niyati-prime-pill">PRIME</span>' : '');
+        }
+        if (el.headerSubtitle) {
+            el.headerSubtitle.textContent = aTitle + (astro.chat_credits_cost > 1 ? (' • ' + astro.chat_credits_cost + ' Cr/msg') : '');
+        }
+        if (el.headerAvatar) {
+            el.headerAvatar.src = aAvatar;
+            el.headerAvatar.alt = aName;
+        }
+        if (el.userInput) {
+            el.userInput.placeholder = (state.lang === 'hi')
+                ? (aName + ' से अपना प्रश्न पूछें...')
+                : ('Ask ' + aName + ' a question...');
+        }
+        if (el.btnMic) {
+            var vCost = astro.voice_credits_cost || 5;
+            el.btnMic.title = 'Voice Consultation with ' + aName + ' (' + vCost + ' Credits • Max 15s)';
+        }
+    }
+
+    function openAstrologerSession(astroId) {
+        astroId = astroId || state.activeAstrologerId || 'niyati';
+
+        if (!state.isInitialized) {
+            state.pendingAstrologerOpen = astroId;
+            showInitializingToast();
+            return;
+        }
+
+        // Immediately resolve astrologer UI & open chat window right on current page
+        var targetAstro = null;
+        if (Array.isArray(state.astrologers)) {
+            for (var i = 0; i < state.astrologers.length; i++) {
+                if (state.astrologers[i].id === astroId) {
+                    targetAstro = state.astrologers[i];
+                    break;
+                }
+            }
+        }
+        state.activeAstrologerId = astroId;
+        if (targetAstro) {
+            applyAstrologerUI(targetAstro);
+        }
+
+        if (!state.isOpen) {
+            state.isOpen = true;
+            hideNudgeBubble();
+            el.container.classList.add('active');
+        }
+        if (el.rechargeSheet && el.rechargeSheet.classList.contains('active')) {
+            closeRechargeSheet();
+        }
+        if (typeof closeHistoryDrawer === 'function') {
+            closeHistoryDrawer();
+        }
+
+        if (!state.isLoggedIn) {
+            showView('onboarding');
+            showLoginModal();
+            return;
+        }
+
+        // Load this astrologer's separate history & auto-reuse saved Kundli from server
+        var wpNonce = getWpNonce();
+        var wpUserId = (window.niyatiConfig && window.niyatiConfig.user_id) ? window.niyatiConfig.user_id : 0;
+        var url = restBase + '/switch-astrologer?astrologer_id=' + encodeURIComponent(astroId) + '&lang=' + encodeURIComponent(state.lang) + (wpUserId ? '&user_id=' + wpUserId : '') + (state.chartToken ? '&chart_token=' + encodeURIComponent(state.chartToken) : '');
+
+        fetch(url, {
+            headers: { 'X-WP-Nonce': wpNonce },
+            credentials: 'same-origin'
+        })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+            if (!data || !data.success) {
+                return;
+            }
+            state.activeAstrologerId = data.astrologer_id || astroId;
+            if (data.active_astrologer) {
+                state.activeAstrologer = data.active_astrologer;
+            }
+            applyAstrologerUI(state.activeAstrologer);
+
+            if (data.quota) state.quota = data.quota;
+            if (typeof data.paid_credits !== 'undefined') state.paidCredits = data.paid_credits;
+            if (typeof data.tts_configured === 'boolean') state.ttsConfigured = data.tts_configured;
+            updateQuotaUI();
+
+            if (data.chart_token) {
+                state.chartToken = data.chart_token;
+                try { localStorage.setItem('niyati_chart_token', state.chartToken); } catch (e) {}
+            }
+
+            state.history = Array.isArray(data.chat_history) ? data.chat_history : [];
+            saveLocalHistory();
+
+            if (state.history.length > 0 && !data.needs_kundli) {
+                showView('chat');
+                renderStoredHistory();
+                if (el.userInput && !el.userInput.disabled) {
+                    el.userInput.focus();
+                }
+            } else if (state.savedProfiles && state.savedProfiles.length > 0 && !state.isComputing) {
+                showView('onboarding');
+                renderSavedProfiles();
+            } else {
+                showView('onboarding');
+            }
+        })
+        .catch(function () {});
+    }
+
     function fetchInitData() {
         var wpNonce = getWpNonce();
         var wpUserId = (window.niyatiConfig && window.niyatiConfig.user_id) ? window.niyatiConfig.user_id : 0;
-        var url = restBase + '/init' + (wpUserId ? '?user_id=' + wpUserId : '');
+        var qParts = [];
+        if (wpUserId) qParts.push('user_id=' + wpUserId);
+        if (state.activeAstrologerId) qParts.push('astrologer_id=' + encodeURIComponent(state.activeAstrologerId));
+        var url = restBase + '/init' + (qParts.length ? ('?' + qParts.join('&')) : '');
 
         fetch(url, {
             headers: {
@@ -1662,12 +1851,23 @@
             if (data.login_url) {
                 state.loginUrl = data.login_url;
             }
+            if (Array.isArray(data.astrologers)) {
+                state.astrologers = data.astrologers;
+            }
+            if (data.active_astrologer) {
+                state.activeAstrologer = data.active_astrologer;
+                state.activeAstrologerId = data.active_astrologer_id || data.active_astrologer.id || 'niyati';
+            }
+            if (typeof data.tts_configured === 'boolean') {
+                state.ttsConfigured = data.tts_configured;
+            }
             if (data.avatar_url) {
                 state.avatarUrl = data.avatar_url;
                 if (el.headerAvatar) {
                     el.headerAvatar.src = data.avatar_url;
                 }
             }
+            applyAstrologerUI(state.activeAstrologer);
             updateLoginNoticeUI();
 
             // CRITICAL: If logged out, immediately clean all local session data and force clean onboarding view!
@@ -1675,6 +1875,11 @@
                 clearUserSessionData();
                 showView('onboarding');
                 updateQuotaUI();
+                if (state.pendingAstrologerOpen) {
+                    var reqAstroOut = state.pendingAstrologerOpen;
+                    state.pendingAstrologerOpen = '';
+                    openAstrologerSession(reqAstroOut);
+                }
                 return;
             }
 
@@ -1699,7 +1904,7 @@
                 // Cross-device sync: if server returns active chat history from disk, sync it
                 if (data.chat_history && Array.isArray(data.chat_history) && data.chat_history.length > 0) {
                     state.history = data.chat_history;
-                    localStorage.setItem('niyati_chat_history', JSON.stringify(state.history));
+                    saveLocalHistory();
                     if (data.active_chart_token) {
                         state.chartToken = data.active_chart_token;
                         localStorage.setItem('niyati_chart_token', state.chartToken);
@@ -1725,7 +1930,11 @@
                 state.nudge = data.nudge;
             }
 
-            if (state.pendingAutoOpen) {
+            if (state.pendingAstrologerOpen) {
+                var pendingAstro = state.pendingAstrologerOpen;
+                state.pendingAstrologerOpen = '';
+                openAstrologerSession(pendingAstro);
+            } else if (state.pendingAutoOpen) {
                 state.pendingAutoOpen = false;
                 var pendingCtx = state.pendingReportContext;
                 state.pendingReportContext = null;
@@ -1739,7 +1948,11 @@
             updateQuotaUI();
             updateLoginNoticeUI();
 
-            if (state.pendingAutoOpen) {
+            if (state.pendingAstrologerOpen) {
+                var pendingAstro = state.pendingAstrologerOpen;
+                state.pendingAstrologerOpen = '';
+                openAstrologerSession(pendingAstro);
+            } else if (state.pendingAutoOpen) {
                 state.pendingAutoOpen = false;
                 var pendingCtx = state.pendingReportContext;
                 state.pendingReportContext = null;
@@ -2263,6 +2476,7 @@
             lon: lon,
             tz: tz,
             lang: lang,
+            astrologer_id: state.activeAstrologerId,
             time_greeting: getTimeOfDayGreeting('en')
         };
 
@@ -2329,7 +2543,7 @@
 
                 // Clear prior history and show initial greeting
                 state.history = [{ role: 'model', text: data.greeting }];
-                localStorage.setItem('niyati_chat_history', JSON.stringify(state.history));
+                saveLocalHistory();
 
                 showView('chat');
                 renderStoredHistory();
@@ -2437,9 +2651,10 @@
         state.history = state.history.filter(function (msg) {
             return msg && msg.text && typeof msg.text === 'string' && msg.text.indexOf('critical error') === -1 && msg.text.indexOf('troubleshooting WordPress') === -1;
         });
-        try {
-            localStorage.setItem('niyati_chat_history', JSON.stringify(state.history));
-        } catch (e) {}
+        saveLocalHistory();
+
+        var activeAstro = getActiveAstrologer();
+        var defaultTtsCost = (activeAstro && typeof activeAstro.tts_read_credits_cost !== 'undefined') ? activeAstro.tts_read_credits_cost : 2;
 
         state.history.forEach(function (msg, idx) {
             var hasNextElaborated = (state.history[idx + 1] && state.history[idx + 1].is_elaborated);
@@ -2453,7 +2668,12 @@
                 isElaborated: msg.is_elaborated,
                 isVoice: msg.is_voice,
                 audioUrl: msg.audio_url,
-                audioDuration: msg.audio_duration || 30
+                audioDuration: msg.audio_duration || 30,
+                ctaCards: msg.cta_cards || [],
+                canTtsRead: (typeof msg.can_tts_read !== 'undefined') ? msg.can_tts_read : state.ttsConfigured,
+                ttsReadCost: msg.tts_read_cost || defaultTtsCost,
+                hideTtsPrompt: (idx === 0 && !msg.is_elaborated && !msg.question && !msg.is_return_greeting),
+                historyIndex: idx
             });
             if (msg.role === 'model' && b) {
                 lastBotMsg = b;
@@ -2563,7 +2783,7 @@
         // Append User Bubble
         appendMessageBubble('user', text);
         state.history.push({ role: 'user', text: text });
-        localStorage.setItem('niyati_chat_history', JSON.stringify(state.history));
+        saveLocalHistory();
         localStorage.setItem('niyati_last_active_time', Date.now().toString());
         el.userInput.value = '';
 
@@ -2580,9 +2800,13 @@
             message: text,
             chart_token: state.chartToken,
             lang: state.lang,
+            astrologer_id: state.activeAstrologerId,
             user_id: wpUserId,
             history: state.history.slice(-6)
         };
+
+        var activeAstro = getActiveAstrologer();
+        var defaultTtsCost = (activeAstro && typeof activeAstro.tts_read_credits_cost !== 'undefined') ? activeAstro.tts_read_credits_cost : 2;
 
         if (!supportsStreaming) {
             // Traditional fallback fetch for legacy environments
@@ -2626,19 +2850,29 @@
                 }
 
                 if (data.success && data.reply) {
+                    var msgIdx = state.history.length;
+                    var canTts = (typeof data.can_tts_read !== 'undefined') ? data.can_tts_read : state.ttsConfigured;
+                    var ttsCost = data.tts_read_cost || defaultTtsCost;
                     appendMessageBubble('model', data.reply, {
                         canElaborate: data.can_elaborate,
                         elaborateCost: data.elaborate_cost,
-                        question: data.question || text
+                        ctaCards: data.cta_cards || [],
+                        canTtsRead: canTts && !data.guardrail && !data.navigation,
+                        ttsReadCost: ttsCost,
+                        question: data.question || text,
+                        historyIndex: msgIdx
                     });
                     state.history.push({
                         role: 'model',
                         text: data.reply,
                         can_elaborate: data.can_elaborate,
                         elaborate_cost: data.elaborate_cost,
+                        cta_cards: data.cta_cards || [],
+                        can_tts_read: canTts && !data.guardrail && !data.navigation,
+                        tts_read_cost: ttsCost,
                         question: data.question || text
                     });
-                    localStorage.setItem('niyati_chat_history', JSON.stringify(state.history));
+                    saveLocalHistory();
                 } else {
                     var curT = i18n[state.lang] || i18n['en'];
                     appendMessageBubble('model', data.reply || curT.serverError);
@@ -2718,10 +2952,18 @@
 
                         if (streamBubble) {
                             var cleanReply = (finalMetadata && finalMetadata.full_text) ? finalMetadata.full_text : accumulatedReply;
+                            var canTts = finalMetadata && (typeof finalMetadata.can_tts_read !== 'undefined') ? finalMetadata.can_tts_read : state.ttsConfigured;
+                            var ttsCost = (finalMetadata && finalMetadata.tts_read_cost) ? finalMetadata.tts_read_cost : defaultTtsCost;
+                            var allowReadPrompt = canTts && !(finalMetadata && (finalMetadata.guardrail || finalMetadata.navigation));
+                            var msgIdx = state.history.length;
                             var options = {
                                 canElaborate: finalMetadata ? finalMetadata.can_elaborate : false,
                                 elaborateCost: finalMetadata ? finalMetadata.elaborate_cost : 1,
-                                question: (finalMetadata && finalMetadata.question) ? finalMetadata.question : text
+                                ctaCards: (finalMetadata && finalMetadata.cta_cards) ? finalMetadata.cta_cards : [],
+                                canTtsRead: allowReadPrompt,
+                                ttsReadCost: ttsCost,
+                                question: (finalMetadata && finalMetadata.question) ? finalMetadata.question : text,
+                                historyIndex: msgIdx
                             };
                             streamBubble.finalize(cleanReply, options);
 
@@ -2730,9 +2972,12 @@
                                 text: cleanReply,
                                 can_elaborate: options.canElaborate,
                                 elaborate_cost: options.elaborateCost,
+                                cta_cards: options.ctaCards,
+                                can_tts_read: allowReadPrompt,
+                                tts_read_cost: ttsCost,
                                 question: options.question
                             });
-                            localStorage.setItem('niyati_chat_history', JSON.stringify(state.history));
+                            saveLocalHistory();
                         }
 
                         if (finalMetadata) {
@@ -2795,7 +3040,9 @@
     }
 
     function sendVoiceMessage(audioData, mimeType, duration) {
-        showTyping(true, state.lang === 'hi' ? 'नियति आपका वॉयस संदेश सुन रही हैं...' : 'Niyati is listening to your voice note...');
+        var activeAstro = getActiveAstrologer();
+        var astroName = (activeAstro && activeAstro.name) ? activeAstro.name : (config.bot_name || 'Niyati');
+        showTyping(true, state.lang === 'hi' ? (astroName + ' आपका वॉयस संदेश सुन रही हैं...') : (astroName + ' is listening to your voice note...'));
         state.isSending = true;
         el.btnSend.disabled = true;
         if (el.btnMic) el.btnMic.disabled = true;
@@ -2815,6 +3062,7 @@
                 mime_type: mimeType,
                 duration: duration || 15.0,
                 chart_token: state.chartToken,
+                astrologer_id: state.activeAstrologerId,
                 lang: state.lang,
                 user_id: wpUserId
             })
@@ -2865,7 +3113,8 @@
                 appendMessageBubble('model', data.reply, {
                     isVoice: true,
                     audioUrl: data.audio_url,
-                    audioDuration: data.audio_duration || 10,
+                    audioDuration: data.audio_duration || 30,
+                    ctaCards: data.cta_cards || [],
                     autoPlay: true
                 });
 
@@ -2873,11 +3122,12 @@
                     role: 'model',
                     text: data.reply,
                     is_voice: true,
+                    cta_cards: data.cta_cards || [],
                     audio_url: data.audio_url,
-                    audio_duration: data.audio_duration || 10
+                    audio_duration: data.audio_duration || 30
                 });
 
-                localStorage.setItem('niyati_chat_history', JSON.stringify(state.history));
+                saveLocalHistory();
             } else {
                 var curT = i18n[state.lang] || i18n['en'];
                 var errDetail = data.reply || data.error || data.message || curT.serverError;
@@ -2901,8 +3151,10 @@
         var card = document.createElement('div');
         card.className = 'niyati-voice-player-card';
 
-        var titleSpeaking = state.lang === 'hi' ? '🔊 नियति बोल रही हैं...' : '🔊 Niyati Speaking...';
-        var titleConsultation = state.lang === 'hi' ? '🔊 नियति वॉयस परामर्श' : '🔊 Niyati Voice Consultation';
+        var activeAstro = getActiveAstrologer();
+        var aName = (activeAstro && activeAstro.name) ? activeAstro.name : (config.bot_name || 'Niyati');
+        var titleSpeaking = state.lang === 'hi' ? ('🔊 ' + aName + ' बोल रही हैं...') : ('🔊 ' + aName + ' Speaking...');
+        var titleConsultation = state.lang === 'hi' ? ('🔊 ' + aName + ' वॉयस परामर्श') : ('🔊 ' + aName + ' Voice Audio');
         var replayText = state.lang === 'hi' ? '↺ पुनः सुनें' : '↺ Replay';
         var totalSec = duration || 10;
 
@@ -3190,15 +3442,16 @@
             var deepBadgeText = (state.lang === 'hi') ? 'विस्तृत कुंडली विश्लेषण' : 'Detailed Analysis (Deep-Dive)';
             authorHtml += '<span class="niyati-deepdive-badge"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg> ' + escapeHTML(deepBadgeText) + '</span>';
         }
-        if (options && options.isVoice) {
-            authorHtml += '<span class="niyati-voice-badge">🎙️ 10s Voice Consultation</span>';
+        if (options && (options.isVoice || options.audioUrl)) {
+            var durSec = (options && options.audioDuration) ? options.audioDuration : 30;
+            authorHtml += '<span class="niyati-voice-badge">🎙️ ' + durSec + 's Voice Audio</span>';
         }
         authorHeader.innerHTML = authorHtml;
         bodyWrap.appendChild(authorHeader);
 
-        // Embedded Audio Player Card for Voice Responses
-        if (options && options.isVoice) {
-            var playerCard = createVoicePlayerElement(rawText, options.audioUrl, options.audioDuration || 10, options.autoPlay);
+        // Embedded Audio Player Card (for voice consultations or cached on-demand TTS read-aloud)
+        if (options && (options.isVoice || options.audioUrl)) {
+            var playerCard = createVoicePlayerElement(rawText, options.audioUrl, options.audioDuration || 30, options.autoPlay);
             bodyWrap.appendChild(playerCard);
         }
 
@@ -3214,6 +3467,29 @@
             bubble.innerHTML = formattedParts.join('');
         }
         bodyWrap.appendChild(bubble);
+
+        // On-Demand "Read It Aloud" TTS Prompt for Text & Quick-Chip Follow-ups
+        if (options && options.canTtsRead && !options.audioUrl && !options.isVoice && !options.hideTtsPrompt && targetContainer === el.chatList) {
+            var activeAstroTts = getActiveAstrologer();
+            var aNameTts = (activeAstroTts && activeAstroTts.name) ? activeAstroTts.name : (config.bot_name || 'Niyati');
+            var ttsCost = (typeof options.ttsReadCost !== 'undefined') ? parseInt(options.ttsReadCost, 10) : ((activeAstroTts && activeAstroTts.tts_read_credits_cost) ? activeAstroTts.tts_read_credits_cost : 2);
+            if (isNaN(ttsCost) || ttsCost < 1) ttsCost = 1;
+
+            var ttsWrap = document.createElement('div');
+            ttsWrap.className = 'niyati-tts-prompt-wrap';
+            var ttsBtn = document.createElement('button');
+            ttsBtn.type = 'button';
+            ttsBtn.className = 'niyati-btn-tts-read';
+            var ttsLabel = state.lang === 'hi'
+                ? ('🔊 क्या ' + aNameTts + ' इसे पढ़कर सुनाएं? • सुनें (' + ttsCost + ' क्रेडिट)')
+                : ('🔊 Listen in ' + aNameTts + '\'s voice • ' + ttsCost + ' Cr');
+            ttsBtn.innerHTML = '<span class="niyati-tts-read-label">' + escapeHTML(ttsLabel) + '</span>';
+            ttsBtn.addEventListener('click', function () {
+                handleTtsReadClick(ttsBtn, ttsWrap, bodyWrap, bubble, rawText, ttsCost, options);
+            });
+            ttsWrap.appendChild(ttsBtn);
+            bodyWrap.appendChild(ttsWrap);
+        }
 
         // Interactive Quick-Reply Chips for Consultative Chat
         if (quickChips && quickChips.length > 0 && targetContainer === el.chatList) {
@@ -3271,6 +3547,34 @@
             bodyWrap.appendChild(elabCard);
         }
 
+        // Admin-Configured Product / Service CTA Cards
+        if (options && Array.isArray(options.ctaCards) && options.ctaCards.length > 0 && targetContainer === el.chatList) {
+            var ctasWrap = document.createElement('div');
+            ctasWrap.className = 'niyati-cta-cards-wrap';
+            options.ctaCards.forEach(function (cta) {
+                if (!cta || !cta.button_url) return;
+                var cCard = document.createElement('div');
+                cCard.className = 'niyati-product-cta-card';
+                var imgHtml = cta.image_url
+                    ? '<img src="' + escapeHTML(cta.image_url) + '" alt="' + escapeHTML(cta.title || '') + '" class="niyati-product-cta-img">'
+                    : '';
+                var priceHtml = cta.price_label
+                    ? '<span class="niyati-product-cta-price">' + escapeHTML(cta.price_label) + '</span>'
+                    : '';
+                cCard.innerHTML =
+                    '<div class="niyati-product-cta-main">' +
+                        imgHtml +
+                        '<div class="niyati-product-cta-copy">' +
+                            '<div class="niyati-product-cta-title">' + escapeHTML(cta.title || 'Recommended Report') + priceHtml + '</div>' +
+                            (cta.subtitle ? '<div class="niyati-product-cta-sub">' + escapeHTML(cta.subtitle) + '</div>' : '') +
+                        '</div>' +
+                    '</div>' +
+                    '<a href="' + escapeHTML(cta.button_url) + '" target="_blank" rel="noopener noreferrer" class="niyati-product-cta-btn">' + escapeHTML(cta.button_text || 'Explore →') + '</a>';
+                ctasWrap.appendChild(cCard);
+            });
+            bodyWrap.appendChild(ctasWrap);
+        }
+
         // Assisted Order Dossier CTA card
         if (options && options.orderBtn) {
             var ob = options.orderBtn;
@@ -3306,13 +3610,110 @@
         return msgDiv;
     }
 
+    function handleTtsReadClick(btn, wrapEl, bodyWrap, bubbleEl, textToRead, cost, msgOptions) {
+        if (!state.isLoggedIn) {
+            showLoginModal();
+            return;
+        }
+
+        var activeAstro = getActiveAstrologer();
+        var allowFree = (!activeAstro || activeAstro.allow_free_quota);
+        var totalAvailable = (allowFree && state.quota && typeof state.quota.remaining !== 'undefined' ? state.quota.remaining : 0) + (state.paidCredits || 0);
+        if (totalAvailable < cost) {
+            var notEnough = state.lang === 'hi'
+                ? ('वॉयस ऑडियो सुनने के लिए ' + cost + ' क्रेडिट आवश्यक हैं। कृपया रिचार्ज करें।')
+                : ('You need ' + cost + ' credit(s) to listen in voice. Please recharge credits.');
+            appendLimitExceededCard(notEnough);
+            openRechargeSheet();
+            return;
+        }
+
+        var originalHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.textContent = (state.lang === 'hi') ? '🎙️ ऑडियो तैयार हो रहा है...' : '🎙️ Generating voice audio...';
+
+        var wpNonce = getWpNonce();
+        var wpUserId = (window.niyatiConfig && window.niyatiConfig.user_id) ? window.niyatiConfig.user_id : 0;
+
+        fetch(restBase + '/tts-read', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-WP-Nonce': wpNonce
+            },
+            credentials: 'same-origin',
+            body: JSON.stringify({
+                text: textToRead,
+                lang: state.lang,
+                astrologer_id: state.activeAstrologerId,
+                user_id: wpUserId
+            })
+        })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+            if (data.code === 'login_required' || (data.data && data.data.status === 401)) {
+                btn.disabled = false;
+                btn.innerHTML = originalHtml;
+                state.isLoggedIn = false;
+                updateLoginNoticeUI();
+                showLoginModal();
+                return;
+            }
+            if (data.quota) state.quota = data.quota;
+            if (typeof data.paid_credits !== 'undefined') state.paidCredits = data.paid_credits;
+            updateQuotaUI();
+
+            if (data.quota_exceeded) {
+                btn.disabled = false;
+                btn.innerHTML = originalHtml;
+                appendLimitExceededCard(data.reply);
+                openRechargeSheet();
+                return;
+            }
+
+            if (data && data.success && data.audio_url) {
+                if (wrapEl && wrapEl.parentNode) {
+                    wrapEl.parentNode.removeChild(wrapEl);
+                }
+                var playerCard = createVoicePlayerElement(textToRead, data.audio_url, data.audio_duration || 25, true);
+                bodyWrap.insertBefore(playerCard, bubbleEl);
+
+                // Persist audio_url on matching history entry so replays are free
+                if (typeof msgOptions.historyIndex === 'number' && state.history[msgOptions.historyIndex]) {
+                    state.history[msgOptions.historyIndex].audio_url = data.audio_url;
+                    state.history[msgOptions.historyIndex].audio_duration = data.audio_duration || 25;
+                } else {
+                    for (var i = state.history.length - 1; i >= 0; i--) {
+                        if (state.history[i].role === 'model' && state.history[i].text && state.history[i].text.indexOf(textToRead.substring(0, 40)) !== -1) {
+                            state.history[i].audio_url = data.audio_url;
+                            state.history[i].audio_duration = data.audio_duration || 25;
+                            break;
+                        }
+                    }
+                }
+                saveLocalHistory();
+            } else {
+                btn.disabled = false;
+                btn.innerHTML = originalHtml;
+                alert((data && data.message) || 'Audio unavailable right now. No credits deducted.');
+            }
+        })
+        .catch(function () {
+            btn.disabled = false;
+            btn.innerHTML = originalHtml;
+            alert('Network error while generating voice audio.');
+        });
+    }
+
     function handleElaborateClick(btn, questionText, answerText, cost) {
         if (!state.isLoggedIn) {
             showLoginModal();
             return;
         }
 
-        var totalAvailable = (state.quota && typeof state.quota.remaining !== 'undefined' ? state.quota.remaining : 0) + (state.paidCredits || 0);
+        var activeAstroElab = getActiveAstrologer();
+        var allowFreeElab = (!activeAstroElab || activeAstroElab.allow_free_quota);
+        var totalAvailable = (allowFreeElab && state.quota && typeof state.quota.remaining !== 'undefined' ? state.quota.remaining : 0) + (state.paidCredits || 0);
         if (totalAvailable < cost) {
             var notEnoughMsg = state.lang === 'hi'
                 ? ('विस्तृत विश्लेषण (' + cost + ' क्रेडिट) के लिए पर्याप्त क्रेडिट नहीं हैं। कृपया रिचार्ज करें।')
@@ -3343,6 +3744,7 @@
                 question: questionText,
                 previous_reply: answerText,
                 chart_token: state.chartToken,
+                astrologer_id: state.activeAstrologerId,
                 lang: state.lang,
                 user_id: wpUserId
             })
@@ -3390,18 +3792,28 @@
                     ctaWrap.style.display = 'none';
                 }
 
+                var elabMsgIdx = state.history.length;
+                var canTtsElab = (typeof data.can_tts_read !== 'undefined') ? data.can_tts_read : state.ttsConfigured;
+                var ttsCostElab = data.tts_read_cost || ((activeAstroElab && activeAstroElab.tts_read_credits_cost) ? activeAstroElab.tts_read_credits_cost : 2);
                 appendMessageBubble('model', data.reply, {
                     isElaborated: true,
-                    question: questionText
+                    ctaCards: data.cta_cards || [],
+                    canTtsRead: canTtsElab,
+                    ttsReadCost: ttsCostElab,
+                    question: questionText,
+                    historyIndex: elabMsgIdx
                 });
 
                 state.history.push({
                     role: 'model',
                     text: data.reply,
                     is_elaborated: true,
+                    cta_cards: data.cta_cards || [],
+                    can_tts_read: canTtsElab,
+                    tts_read_cost: ttsCostElab,
                     question: questionText
                 });
-                localStorage.setItem('niyati_chat_history', JSON.stringify(state.history));
+                saveLocalHistory();
             } else {
                 btn.disabled = false;
                 btn.classList.remove('loading');
@@ -3589,7 +4001,7 @@
         var wpNonce = getWpNonce();
         var wpUserId = (window.niyatiConfig && window.niyatiConfig.user_id) ? window.niyatiConfig.user_id : 0;
 
-        // Archive active chat session on server disk (.json.gz) in background
+        // Archive active chat session for this astrologer on server disk (.json.gz) in background
         if (wpUserId) {
             fetch(restBase + '/reset-chat', {
                 method: 'POST',
@@ -3598,7 +4010,7 @@
                     'X-WP-Nonce': wpNonce
                 },
                 credentials: 'same-origin',
-                body: JSON.stringify({ user_id: wpUserId })
+                body: JSON.stringify({ user_id: wpUserId, astrologer_id: state.activeAstrologerId })
             }).catch(function () {});
         }
 
@@ -4491,6 +4903,11 @@
                 el.userInput.focus();
             }
         }
+    };
+
+    // Launch widget directly for a specific astrologer (triggered from /talk-to-astrologer/ directory or deep links)
+    window.openNiyatiChatWithAstrologer = function (astroId) {
+        openAstrologerSession(astroId);
     };
 
     // Expose global window.niyatiRefreshWallet

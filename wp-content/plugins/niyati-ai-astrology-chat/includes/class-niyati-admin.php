@@ -23,6 +23,10 @@ class Niyati_Admin {
         add_action('wp_ajax_niyati_test_gemini', [__CLASS__, 'ajax_test_gemini']);
         add_action('wp_ajax_niyati_test_vedic', [__CLASS__, 'ajax_test_vedic']);
         add_action('admin_enqueue_scripts', [__CLASS__, 'enqueue_admin_assets']);
+
+        if (class_exists('Niyati_Admin_Marketplace')) {
+            Niyati_Admin_Marketplace::init();
+        }
     }
 
     public static function register_admin_menu() {
@@ -42,21 +46,25 @@ class Niyati_Admin {
             return;
         }
 
+        wp_enqueue_media();
         wp_enqueue_style('wp-color-picker');
         wp_enqueue_script('wp-color-picker');
+
+        $admin_css_ver = file_exists(NIYATI_PLUGIN_DIR . 'assets/css/niyati-admin.css') ? filemtime(NIYATI_PLUGIN_DIR . 'assets/css/niyati-admin.css') : NIYATI_VERSION;
+        $admin_js_ver  = file_exists(NIYATI_PLUGIN_DIR . 'assets/js/niyati-admin.js') ? filemtime(NIYATI_PLUGIN_DIR . 'assets/js/niyati-admin.js') : NIYATI_VERSION;
 
         wp_enqueue_style(
             'niyati-admin-css',
             NIYATI_PLUGIN_URL . 'assets/css/niyati-admin.css',
             [],
-            NIYATI_VERSION
+            $admin_css_ver
         );
 
         wp_enqueue_script(
             'niyati-admin-js',
             NIYATI_PLUGIN_URL . 'assets/js/niyati-admin.js',
             ['jquery', 'wp-color-picker'],
-            NIYATI_VERSION,
+            $admin_js_ver,
             true
         );
 
@@ -406,7 +414,7 @@ class Niyati_Admin {
                 </div>
                 <div>
                     <h1><?php echo esc_html__('Niyati - AI Vedic Astrology Chatbot Settings', 'merarashifal'); ?></h1>
-                    <p class="description"><?php echo esc_html__('Configure Gemini AI, VedicAstroAPI, chat credits pricing, and free question quotas.', 'merarashifal'); ?></p>
+                    <p class="description"><?php echo esc_html__('Configure Gemini AI, AstroAllAPI, chat credits pricing, and free question quotas.', 'merarashifal'); ?></p>
                 </div>
             </div>
 
@@ -450,12 +458,44 @@ class Niyati_Admin {
                 <div class="notice notice-success is-dismissible">
                     <p><strong><?php echo esc_html__('Scheduled campaign deleted.', 'merarashifal'); ?></strong></p>
                 </div>
+            <?php elseif (isset($_GET['message']) && $_GET['message'] === 'tts_saved'): ?>
+                <div class="notice notice-success is-dismissible">
+                    <p><strong><?php echo esc_html__('Google Cloud TTS Service Account credentials saved & catalog synced!', 'merarashifal'); ?></strong></p>
+                </div>
+            <?php elseif (isset($_GET['message']) && $_GET['message'] === 'voices_synced'): ?>
+                <div class="notice notice-success is-dismissible">
+                    <p><strong><?php echo esc_html(sprintf('Voice catalog synced! Added: %d | Removed: %d | Auto-migrated: %d', intval($_GET['added'] ?? 0), intval($_GET['removed'] ?? 0), intval($_GET['migrated'] ?? 0))); ?></strong></p>
+                </div>
+            <?php elseif (isset($_GET['message']) && in_array($_GET['message'], ['tts_error', 'tts_empty'], true)): ?>
+                <div class="notice notice-error is-dismissible">
+                    <p><strong><?php echo esc_html(isset($_GET['err']) ? urldecode($_GET['err']) : 'Please provide a valid Google Cloud Service Account JSON file.'); ?></strong></p>
+                </div>
+            <?php elseif (isset($_GET['message']) && $_GET['message'] === 'astrologer_saved'): ?>
+                <div class="notice notice-success is-dismissible">
+                    <p><strong><?php echo esc_html__('Astrologer profile & voice configuration saved successfully!', 'merarashifal'); ?></strong></p>
+                </div>
+            <?php elseif (isset($_GET['message']) && $_GET['message'] === 'astrologer_deleted'): ?>
+                <div class="notice notice-success is-dismissible">
+                    <p><strong><?php echo esc_html__('Astrologer deleted.', 'merarashifal'); ?></strong></p>
+                </div>
+            <?php elseif (isset($_GET['message']) && in_array($_GET['message'], ['link_rule_saved', 'link_rule_deleted', 'cta_saved', 'cta_deleted'], true)): ?>
+                <div class="notice notice-success is-dismissible">
+                    <p><strong><?php echo esc_html__('Hyperlink / Product CTA configuration updated!', 'merarashifal'); ?></strong></p>
+                </div>
             <?php endif; ?>
 
             <div class="nav-tab-wrapper niyati-tabs">
                 <a href="<?php echo esc_url(add_query_arg(['page' => 'niyati-chat-settings', 'tab' => 'api'], admin_url('admin.php'))); ?>" 
                    class="nav-tab <?php echo $active_tab === 'api' ? 'nav-tab-active' : ''; ?>">
                     <span class="dashicons dashicons-admin-network"></span> <?php echo esc_html__('API Keys & Engines', 'merarashifal'); ?>
+                </a>
+                <a href="<?php echo esc_url(add_query_arg(['page' => 'niyati-chat-settings', 'tab' => 'astrologers'], admin_url('admin.php'))); ?>" 
+                   class="nav-tab <?php echo $active_tab === 'astrologers' ? 'nav-tab-active' : ''; ?>">
+                    <span class="dashicons dashicons-groups"></span> <?php echo esc_html__('Astrologers & Voices', 'merarashifal'); ?>
+                </a>
+                <a href="<?php echo esc_url(add_query_arg(['page' => 'niyati-chat-settings', 'tab' => 'links_ctas'], admin_url('admin.php'))); ?>" 
+                   class="nav-tab <?php echo $active_tab === 'links_ctas' ? 'nav-tab-active' : ''; ?>">
+                    <span class="dashicons dashicons-admin-links"></span> <?php echo esc_html__('Links & Product CTAs', 'merarashifal'); ?>
                 </a>
                 <a href="<?php echo esc_url(add_query_arg(['page' => 'niyati-chat-settings', 'tab' => 'pricing'], admin_url('admin.php'))); ?>" 
                    class="nav-tab <?php echo $active_tab === 'pricing' ? 'nav-tab-active' : ''; ?>">
@@ -833,21 +873,21 @@ class Niyati_Admin {
 
                         <hr>
 
-                        <h2><?php echo esc_html__('2. VedicAstroAPI Engine', 'merarashifal'); ?></h2>
+                        <h2><?php echo esc_html__('2. AstroAllAPI Engine', 'merarashifal'); ?></h2>
                         <p class="description"><?php echo esc_html__('Computes astronomical birth charts, planetary degrees, Vimshottari Mahadasha/Antardasha, and Doshas.', 'merarashifal'); ?></p>
 
                         <table class="form-table">
                             <tr>
-                                <th scope="row"><?php echo esc_html__('VedicAstroAPI Key', 'merarashifal'); ?></th>
+                                <th scope="row"><?php echo esc_html__('AstroAllAPI Key', 'merarashifal'); ?></th>
                                 <td>
                                     <?php $vedic_k = Niyati_Vedic_API::get_api_key(); ?>
                                     <div style="display:flex; align-items:center; gap:12px; margin-bottom:8px;">
                                         <code style="background:#f1f5f9; padding:4px 8px; border-radius:4px; font-weight:600;"><?php echo !empty($vedic_k) ? esc_html(substr($vedic_k, 0, 8) . '••••••••' . substr($vedic_k, -4)) : 'Missing in wp-config.php'; ?></code>
                                         <span style="color:#059669; font-weight:600; font-size:12px;">✔ Configured in wp-config.php</span>
                                     </div>
-                                    <button type="button" class="button button-secondary" id="btn-test-vedic"><?php echo esc_html__('Test VedicAstroAPI', 'merarashifal'); ?></button>
+                                    <button type="button" class="button button-secondary" id="btn-test-vedic"><?php echo esc_html__('Test AstroAllAPI', 'merarashifal'); ?></button>
                                     <span id="vedic-test-result" class="niyati-test-badge"></span>
-                                    <p class="description"><?php echo esc_html__('Managed via VEDICASTRO_API_KEY constant.', 'merarashifal'); ?></p>
+                                    <p class="description"><?php echo esc_html__('Managed via ASTROALL_API_KEY constant.', 'merarashifal'); ?></p>
                                 </td>
                             </tr>
                         </table>
@@ -1296,6 +1336,10 @@ class Niyati_Admin {
                     </div>
                 </div>
 
+            <?php elseif ($active_tab === 'astrologers' && class_exists('Niyati_Admin_Marketplace')): ?>
+                <?php Niyati_Admin_Marketplace::render_astrologers_tab(); ?>
+            <?php elseif ($active_tab === 'links_ctas' && class_exists('Niyati_Admin_Marketplace')): ?>
+                <?php Niyati_Admin_Marketplace::render_links_ctas_tab(); ?>
             <?php endif; ?>
         </div>
         <?php

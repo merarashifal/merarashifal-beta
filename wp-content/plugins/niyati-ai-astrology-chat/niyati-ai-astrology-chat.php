@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Niyati - AI Vedic Astrology Chatbot
  * Plugin URI: https://merarashifal.com
- * Description: Conversational AI Astrologer (Niyati) powered by Google Gemini and VedicAstroAPI. Provides authentic Kundli analysis, Vimshottari dasha predictions, Dosha evaluation, customizable pre-defined questions by language, and free question limits for new vs regular users.
+ * Description: Conversational AI Astrologer (Niyati) powered by Google Gemini and AstroAllAPI. Provides authentic Kundli analysis, Vimshottari dasha predictions, Dosha evaluation, customizable pre-defined questions by language, and free question limits for new vs regular users.
  * Version: 1.3.0
  * Author: MeraRashifal Team
  * Author URI: https://merarashifal.com
@@ -22,20 +22,28 @@ require_once NIYATI_PLUGIN_DIR . 'includes/class-niyati-limits.php';
 require_once NIYATI_PLUGIN_DIR . 'includes/class-niyati-wallet.php';
 require_once NIYATI_PLUGIN_DIR . 'includes/class-niyati-guardrails.php';
 require_once NIYATI_PLUGIN_DIR . 'includes/class-niyati-vedic-api.php';
+require_once NIYATI_PLUGIN_DIR . 'includes/class-niyati-google-tts.php';
+require_once NIYATI_PLUGIN_DIR . 'includes/class-niyati-astrologers.php';
 require_once NIYATI_PLUGIN_DIR . 'includes/class-niyati-gemini-api.php';
 require_once NIYATI_PLUGIN_DIR . 'includes/class-niyati-linker.php';
 require_once NIYATI_PLUGIN_DIR . 'includes/class-niyati-nudge.php';
 require_once NIYATI_PLUGIN_DIR . 'includes/class-niyati-storage.php';
 require_once NIYATI_PLUGIN_DIR . 'includes/class-niyati-rest-api.php';
 require_once NIYATI_PLUGIN_DIR . 'includes/class-niyati-seo.php';
+require_once NIYATI_PLUGIN_DIR . 'includes/class-niyati-directory.php';
+require_once NIYATI_PLUGIN_DIR . 'includes/class-niyati-admin-marketplace.php';
 require_once NIYATI_PLUGIN_DIR . 'includes/class-niyati-admin.php';
 
 // Activation Hook: Initialize Default Settings, Tables, and Daily Cleanup Cron
 register_activation_hook(__FILE__, function () {
     Niyati_Wallet::create_tables();
     Niyati_SEO::ensure_landing_page();
+    Niyati_Directory::ensure_directory_page();
     if (!wp_next_scheduled('niyati_daily_archive_cleanup_hook')) {
         wp_schedule_event(time(), 'daily', 'niyati_daily_archive_cleanup_hook');
+    }
+    if (!wp_next_scheduled('niyati_daily_voice_sync_hook')) {
+        wp_schedule_event(time() + 120, 'daily', 'niyati_daily_voice_sync_hook');
     }
     if (get_option('niyati_chat_settings') === false) {
         $defaults = Niyati_REST_API::get_settings();
@@ -49,14 +57,24 @@ register_activation_hook(__FILE__, function () {
 // Deactivation Hook: Clear Scheduled Cron
 register_deactivation_hook(__FILE__, function () {
     wp_clear_scheduled_hook('niyati_daily_archive_cleanup_hook');
+    wp_clear_scheduled_hook('niyati_daily_voice_sync_hook');
 });
 
 // Initialize Components
 add_action('plugins_loaded', function () {
-    // Ensure daily archive cleanup is scheduled
+    // Ensure daily archive cleanup & daily voice sync crons are scheduled
     if (!wp_next_scheduled('niyati_daily_archive_cleanup_hook')) {
         wp_schedule_event(time(), 'daily', 'niyati_daily_archive_cleanup_hook');
     }
+    if (!wp_next_scheduled('niyati_daily_voice_sync_hook')) {
+        wp_schedule_event(time() + 120, 'daily', 'niyati_daily_voice_sync_hook');
+    }
+
+    add_action('niyati_daily_voice_sync_hook', function () {
+        if (class_exists('Niyati_Google_TTS')) {
+            Niyati_Google_TTS::sync_voices_catalog();
+        }
+    });
 
     add_action('niyati_daily_archive_cleanup_hook', function () {
         if (class_exists('Niyati_Storage')) {
@@ -81,6 +99,9 @@ add_action('plugins_loaded', function () {
 
     // 23 SEO Parameters & Landing Page Engine
     Niyati_SEO::init();
+
+    // Public Astrologers Directory (/talk-to-astrologer/)
+    Niyati_Directory::init();
 
     // Taxonomy Cache Invalidation for Auto-Linker
     if (class_exists('Niyati_Linker')) {
@@ -149,24 +170,31 @@ class Niyati_Frontend {
         $login_url   = wp_login_url($redirect_to ?: home_url('/'));
         $is_logged_in = is_user_logged_in() && ($curr_user_id > 0);
 
+        $prime_astro = class_exists('Niyati_Astrologers') ? Niyati_Astrologers::get_by_id('niyati') : null;
+        $astrologers_public = class_exists('Niyati_Astrologers') ? Niyati_Astrologers::get_public_list() : [];
+        $tts_configured = class_exists('Niyati_Google_TTS') && Niyati_Google_TTS::is_configured();
+
         wp_localize_script('niyati-chat-js', 'niyatiConfig', [
-            'rest_url'             => esc_url_raw(rest_url('niyati/v1')),
-            'nonce'                => wp_create_nonce('wp_rest'),
-            'user_id'              => $curr_user_id,
-            'is_logged_in'         => $is_logged_in,
-            'login_url'            => esc_url_raw($login_url),
-            'user_name'            => $curr_user ? ($curr_user->display_name ?: $curr_user->user_login) : '',
-            'user_email'           => $curr_user ? $curr_user->user_email : '',
-            'bot_name'             => $settings['bot_name'] ?? 'Niyati',
-            'avatar_url'           => NIYATI_PLUGIN_URL . 'assets/images/niyati-avatar.jpg',
-            'loader_url'           => content_url('/uploads/2025/11/loader.webp'),
-            'theme'                => $settings['theme_color'] ?? '#FF8C00',
-            'initial_paid_credits' => $initial_paid_credits,
-            'initial_quota'        => $initial_quota,
-            'initial_validity'     => $initial_validity,
-            'visitor_id'           => $visitor_id,
-            'checkout_url'         => class_exists('MR_Checkout') ? MR_Checkout::get_checkout_url() : home_url('/checkout/'),
-            'nudge'                => class_exists('Niyati_Nudge') ? Niyati_Nudge::get_active_nudge() : ['enabled' => false],
+            'rest_url'              => esc_url_raw(rest_url('niyati/v1')),
+            'nonce'                 => wp_create_nonce('wp_rest'),
+            'user_id'               => $curr_user_id,
+            'is_logged_in'          => $is_logged_in,
+            'login_url'             => esc_url_raw($login_url),
+            'user_name'             => $curr_user ? ($curr_user->display_name ?: $curr_user->user_login) : '',
+            'user_email'            => $curr_user ? $curr_user->user_email : '',
+            'bot_name'              => $prime_astro['name'] ?? ($settings['bot_name'] ?? 'Niyati'),
+            'avatar_url'            => !empty($prime_astro['icon_url']) ? $prime_astro['icon_url'] : (NIYATI_PLUGIN_URL . 'assets/images/niyati-avatar.jpg'),
+            'default_astrologer_id' => 'niyati',
+            'astrologers'           => $astrologers_public,
+            'tts_configured'        => $tts_configured,
+            'loader_url'            => content_url('/uploads/2025/11/loader.webp'),
+            'theme'                 => $settings['theme_color'] ?? '#FF8C00',
+            'initial_paid_credits'  => $initial_paid_credits,
+            'initial_quota'         => $initial_quota,
+            'initial_validity'      => $initial_validity,
+            'visitor_id'            => $visitor_id,
+            'checkout_url'          => class_exists('MR_Checkout') ? MR_Checkout::get_checkout_url() : home_url('/checkout/'),
+            'nudge'                 => class_exists('Niyati_Nudge') ? Niyati_Nudge::get_active_nudge() : ['enabled' => false],
         ]);
 
         // Inject dynamic theme color and #FFFBEB background CSS

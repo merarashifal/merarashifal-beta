@@ -1,7 +1,7 @@
 <?php
 /**
- * VedicAstroAPI Client & Cache Engine
- * Connects to https://api.vedicastroapi.com/v3-json/
+ * AstroAllAPI Client & Cache Engine
+ * Connects to https://api.astroallapi.com/v3-json/
  * Fetches birth charts, planetary positions, dashas, doshas, and panchang.
  */
 
@@ -11,19 +11,22 @@ if (!defined('ABSPATH')) {
 
 class MR_Vedic_API {
 
-    const BASE_URL = 'https://api.vedicastroapi.com/v3-json/';
+    const BASE_URL = 'https://api.astroallapi.com/v3-json/';
 
     /**
-     * Get configured VedicAstroAPI key
+     * Get configured AstroAllAPI key
      */
     public static function get_api_key() {
-        if (defined('VEDICASTRO_API_KEY') && !empty(VEDICASTRO_API_KEY)) {
-            return trim(VEDICASTRO_API_KEY);
+        if (defined('ASTROALL_API_KEY') && !empty(ASTROALL_API_KEY)) {
+            return trim(ASTROALL_API_KEY);
+        }
+        if (defined('MR_ASTRO_API_KEY') && !empty(MR_ASTRO_API_KEY)) {
+            return trim(MR_ASTRO_API_KEY);
         }
         if (function_exists('get_option')) {
-            $key = get_option('mr_vedic_api_key', '');
+            $key = get_option('mr_astro_api_key', '');
             if (empty($key)) {
-                $key = get_option('vedicastro_api_key', '');
+                $key = get_option('mr_vedic_api_key', '');
             }
             if (!empty($key)) {
                 return trim($key);
@@ -40,12 +43,12 @@ class MR_Vedic_API {
     }
 
     /**
-     * Test connection to VedicAstroAPI
+     * Test connection to AstroAllAPI
      */
     public static function test_connection($api_key = null) {
         $key = $api_key ?: self::get_api_key();
         if (empty($key)) {
-            return ['success' => false, 'message' => 'VedicAstroAPI Key is not configured yet.'];
+            return ['success' => false, 'message' => 'AstroAllAPI Key is not configured yet.'];
         }
 
         // Test with a sample planet-details call (Delhi coordinates)
@@ -71,7 +74,7 @@ class MR_Vedic_API {
         if ($code === 200 && (isset($json['status']) && $json['status'] == 200 || isset($json['response']))) {
             return [
                 'success' => true,
-                'message' => 'Successfully connected to VedicAstroAPI!',
+                'message' => 'Successfully connected to AstroAllAPI!',
                 'sample'  => 'Planets retrieved: ' . count($json['response'] ?? [])
             ];
         }
@@ -186,7 +189,12 @@ class MR_Vedic_API {
             'lang'             => 'en',
         ], $custom_params);
 
-        return self::cached_request('horoscope/chart-image', $params);
+        $res = self::cached_request('horoscope/chart-image', $params);
+        if (is_array($res) && isset($res['response']) && is_string($res['response'])) {
+            $res['response'] = preg_replace('/<!--.*?-->/s', '', $res['response']);
+            $res['response'] = preg_replace('/\s+data-(?:engine|source)=["\'][^"\']*["\']/i', '', $res['response']);
+        }
+        return $res;
     }
 
     /**
@@ -270,7 +278,7 @@ class MR_Vedic_API {
     }
 
     /**
-     * Fetch Rudraksha suggestion from VedicAstroAPI
+     * Fetch Rudraksha suggestion from AstroAllAPI
      */
     public static function get_rudraksh_suggestion($dob, $tob, $lat, $lon, $tz) {
         $params = [
@@ -282,11 +290,11 @@ class MR_Vedic_API {
             'lang' => 'en',
         ];
 
-        return self::cached_request('extended-horoscope/rudraksha-suggestion', $params);
+        return self::cached_request('extended-horoscope/rudraksh-suggestion', $params);
     }
 
     /**
-     * Fetch Shadbala strengths from VedicAstroAPI
+     * Fetch Shadbala strengths from AstroAllAPI
      */
     public static function get_shad_bala($dob, $tob, $lat, $lon, $tz) {
         $params = [
@@ -471,7 +479,7 @@ class MR_Vedic_API {
     }
 
     /**
-     * Centralized cached GET request to VedicAstroAPI
+     * Centralized cached GET request to AstroAllAPI
      */
     private static function cached_request($endpoint, $params) {
         $api_key = self::get_api_key();
@@ -523,7 +531,7 @@ class MR_Vedic_API {
     }
 
     /**
-     * Normalize DOB format to DD/MM/YYYY required by VedicAstroAPI
+     * Normalize DOB format to DD/MM/YYYY required by AstroAllAPI
      */
     public static function format_dob($dob_input) {
         $dob_input = trim($dob_input ?? '');
@@ -544,7 +552,7 @@ class MR_Vedic_API {
     }
 
     /**
-     * Normalize TOB format to HH:MM (24-hour) required by VedicAstroAPI
+     * Normalize TOB format to HH:MM (24-hour) required by AstroAllAPI
      */
     public static function format_tob($tob_input) {
         $trimmed = trim($tob_input ?? '');
