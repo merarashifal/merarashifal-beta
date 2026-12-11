@@ -364,6 +364,18 @@ $authorized = $is_admin || $token_valid;
                     echo "<div class='log-success'><strong>[SNIPPET 47]:</strong> Upgraded Muhurat Engine shortcode ([muhurat_viewer]) with Vedic cards, mobile layout & cross-sell.</div>\n";
                 }
             }
+
+            // Snippet 70: Dasha Calculator Engine ([dasha_calc_engine], [dasha_antardasha], etc.)
+            $snip70_file = __DIR__ . '/snippet_70_new.php';
+            if (file_exists($snip70_file)) {
+                $snip70_code = file_get_contents($snip70_file);
+                $snip70_code = preg_replace('/^<\?php\s*/', '', $snip70_code);
+                $snip70_code = preg_replace('/\?>\s*$/', '', $snip70_code);
+                $res70 = $wpdb->update($snippets_table, ['code' => $snip70_code, 'active' => 1], ['id' => 70]);
+                if ($res70 !== false) {
+                    echo "<div class='log-success'><strong>[SNIPPET 70]:</strong> Upgraded Dasha Calculator Engine (Antardasha Matrix, Mahadasha Full, Predictions, and Sade Sati Table).</div>\n";
+                }
+            }
         }
 
         $sync_targets = [

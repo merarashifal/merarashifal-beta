@@ -921,7 +921,7 @@ function mr_dasha_get_tools_catalog() {
             'desc_hi'     => 'वर्तमान में सक्रिय महादशा, अंतर्दशा एवं जीवन पर प्रभाव डालने वाले प्रमुख ग्रह काल की सटीक स्थिति जानें।',
             'btn_en'      => 'Calculate Mahadasha',
             'btn_hi'      => 'महादशा निकालें',
-            'endpoint'    => 'https://api.vedicastroapi.com/v3-json/dashas/current-mahadasha'
+            'endpoint'    => 'https://api.astroallapi.com/v3-json/dashas/current-mahadasha'
         ],
         'current-mahadasha-full' => [
             'icon'        => '📜',
@@ -931,7 +931,7 @@ function mr_dasha_get_tools_catalog() {
             'desc_hi'     => 'जन्म से लेकर वृद्धावस्था तक जीवन के सभी 120 वर्षों की महादशाओं और उप-दशाओं का संपूर्ण कालक्रम देखें।',
             'btn_en'      => 'View Full Report',
             'btn_hi'      => 'पूरी रिपोर्ट देखें',
-            'endpoint'    => 'https://api.vedicastroapi.com/v3-json/dashas/current-mahadasha-full'
+            'endpoint'    => 'https://api.astroallapi.com/v3-json/dashas/current-mahadasha-full'
         ],
         'maha-dasha-predictions' => [
             'icon'        => '🔮',
@@ -941,7 +941,7 @@ function mr_dasha_get_tools_catalog() {
             'desc_hi'     => 'करियर, धन, स्वास्थ्य, वैवाहिक जीवन और पारिवारिक सुख पर प्रमुख ग्रह दशाओं के विस्तृत ज्योतिषीय फलित पढ़ें।',
             'btn_en'      => 'Read Predictions',
             'btn_hi'      => 'भविष्यफल पढ़ें',
-            'endpoint'    => 'https://api.vedicastroapi.com/v3-json/dashas/maha-dasha-predictions'
+            'endpoint'    => 'https://api.astroallapi.com/v3-json/dashas/maha-dasha-predictions'
         ],
         'antar-dasha' => [
             'icon'        => '🧭',
@@ -951,7 +951,7 @@ function mr_dasha_get_tools_catalog() {
             'desc_hi'     => 'प्रत्येक महादशा के भीतर चलने वाली 9 अंतर्दशाओं, उनकी आरंभ तिथियों और समय चक्र का विस्तृत विवरण देखें।',
             'btn_en'      => 'Calculate Antardasha',
             'btn_hi'      => 'अंतर्दशा निकालें',
-            'endpoint'    => 'https://api.vedicastroapi.com/v3-json/dashas/antar-dasha'
+            'endpoint'    => 'https://api.astroallapi.com/v3-json/dashas/antar-dasha'
         ],
         'current-sade-sati' => [
             'icon'        => '⚖️',
@@ -961,7 +961,7 @@ function mr_dasha_get_tools_catalog() {
             'desc_hi'     => 'जानें कि क्या आप वर्तमान में शनि की साढ़े साती या ढैया के प्रभाव में हैं, और जानें अचूक वैदिक उपाय।',
             'btn_en'      => 'Check Sade Sati',
             'btn_hi'      => 'साढ़े साती जांचें',
-            'endpoint'    => 'https://api.vedicastroapi.com/v3-json/extended-horoscope/current-sade-sati'
+            'endpoint'    => 'https://api.astroallapi.com/v3-json/extended-horoscope/current-sade-sati'
         ],
         'sade-sati-table' => [
             'icon'        => '📊',
@@ -971,7 +971,7 @@ function mr_dasha_get_tools_catalog() {
             'desc_hi'     => 'जीवन के सभी भूत, वर्तमान और भविष्य के साढ़े साती एवं ढैया चरणों की विस्तृत गोचर तालिका देखें।',
             'btn_en'      => 'View Transit Table',
             'btn_hi'      => 'तालिका देखें',
-            'endpoint'    => 'https://api.vedicastroapi.com/v3-json/extended-horoscope/sade-sati-table'
+            'endpoint'    => 'https://api.astroallapi.com/v3-json/extended-horoscope/sade-sati-table'
         ]
     ];
 }
@@ -1086,7 +1086,7 @@ function mr_dasha_format_date($date_str) {
         }
         return date('d M Y', $ts);
     }
-    return esc_html($date_str);
+    return esc_html($clean_str);
 }
 
 /* ====================================================
@@ -1195,7 +1195,7 @@ function mr_dasha_render_result($tool, $params) {
     $catalog = mr_dasha_get_tools_catalog();
     $meta    = $catalog[$tool] ?? $catalog['current-mahadasha'];
 
-    $api_key = defined('VEDICASTRO_API_KEY') ? VEDICASTRO_API_KEY : '8d9d828d-3f9b-531a-a640-88c00469c300';
+    $api_key = defined('ASTROALL_API_KEY') ? ASTROALL_API_KEY : 'ask_727c5e4c9fdb43b1b7a63d007ec8c356';
     $api_args = [
         'dob'     => $dob_api,
         'tob'     => $tob,
@@ -1255,7 +1255,7 @@ function mr_dasha_render_result($tool, $params) {
 
     $planet_glyphs = [
         'Sun'     => '☉ Sun',     'Surya'   => '☉ सूर्य',   'सूर्य'   => '☉ सूर्य',
-        'Moon'    => '☽ Moon',    'Chandra' => '☽ चन्द्र',  'चन्द्र'  => '☽ चन्द्र',
+        'Moon'    => '☽ Moon',    'Chandra' => '☽ चन्द्र',  'चन्द्र'  => '☽ चन्द्र',  'चंद्रमा' => '☽ चंद्रमा',
         'Mars'    => '♂ Mars',    'Mangal'  => '♂ मंगल',   'मंगल'   => '♂ मंगल',
         'Mercury' => '☿ Mercury', 'Budha'   => '☿ बुध',    'बुध'    => '☿ बुध',
         'Jupiter' => '♃ Jupiter', 'Guru'    => '♃ गुरु',    'बृहस्पति'=> '♃ बृहस्पति', 'गुरु' => '♃ गुरु',
@@ -1356,13 +1356,84 @@ function mr_dasha_render_result($tool, $params) {
        SUB-VIEW 2: MAHADASHA FULL REPORT
        ---------------------------------------------------- */
     } elseif ($tool === 'current-mahadasha-full') {
-        echo '<div class="mr-dasha-section-heading">📜 ' . ($lang === 'hi' ? 'संपूर्ण 120 वर्षीय जीवन महादशा चक्र' : 'Complete 120-Year Lifetime Mahadasha Timeline') . '</div>';
-        echo '<div class="mr-dasha-level-grid">';
-        if (is_array($res)) {
+        $from_lbl = ($lang === 'hi') ? 'आरंभ:' : 'From:';
+        $to_lbl   = ($lang === 'hi') ? 'समाप्ति:' : 'To:';
+        $active_badge = ($lang === 'hi') ? 'सक्रिय' : 'Active';
+        $order_of_dashas = is_array($res['order_of_dashas'] ?? null) ? $res['order_of_dashas'] : [];
+
+        $has_grouped_lists = is_array($res) && (
+            isset($res['mahadasha']) || isset($res['antardasha']) ||
+            isset($res['paryantardasha']) || isset($res['Shookshamadasha']) || isset($res['Pranadasha'])
+        );
+
+        if ($has_grouped_lists) {
+            $sections = [
+                'mahadasha'       => [
+                    'heading' => '📜 ' . ($lang === 'hi' ? 'संपूर्ण 120 वर्षीय जीवन महादशा चक्र' : 'Complete 120-Year Lifetime Mahadasha Timeline'),
+                    'tag'     => ($lang === 'hi') ? 'महादशा काल' : 'Mahadasha Period',
+                    'active'  => $order_of_dashas['major']['key'] ?? ($order_of_dashas['major']['name'] ?? ''),
+                ],
+                'antardasha'      => [
+                    'heading' => '🧭 ' . ($lang === 'hi' ? 'सक्रिय महादशा की अंतर्दशाएं' : 'Antardashas in Active Mahadasha'),
+                    'tag'     => ($lang === 'hi') ? 'अंतर्दशा काल' : 'Antardasha Period',
+                    'active'  => $order_of_dashas['minor']['key'] ?? ($order_of_dashas['minor']['name'] ?? ''),
+                ],
+                'paryantardasha'  => [
+                    'heading' => '⏳ ' . ($lang === 'hi' ? 'सक्रिय अंतर्दशा की प्रत्यंतर्दशाएं' : 'Paryantardashas in Active Antardasha'),
+                    'tag'     => ($lang === 'hi') ? 'प्रत्यंतर्दशा काल' : 'Paryantardasha Period',
+                    'active'  => $order_of_dashas['sub_minor']['key'] ?? ($order_of_dashas['sub_minor']['name'] ?? ''),
+                ],
+                'Shookshamadasha' => [
+                    'heading' => '🔹 ' . ($lang === 'hi' ? 'सक्रिय प्रत्यंतर्दशा की सूक्ष्मदशाएं' : 'Sookshma Dashas in Active Paryantardasha'),
+                    'tag'     => ($lang === 'hi') ? 'सूक्ष्मदशा काल' : 'Sookshma Dasha',
+                    'active'  => $order_of_dashas['sub_sub_minor']['key'] ?? ($order_of_dashas['sub_sub_minor']['name'] ?? ''),
+                ],
+                'Pranadasha'      => [
+                    'heading' => '✨ ' . ($lang === 'hi' ? 'सक्रिय सूक्ष्मदशा की प्राणदशाएं' : 'Prana Dashas in Active Sookshma Dasha'),
+                    'tag'     => ($lang === 'hi') ? 'प्राणदशा काल' : 'Prana Dasha',
+                    'active'  => '',
+                ],
+            ];
+
+            foreach ($sections as $sec_key => $sec_meta) {
+                $items = $res[$sec_key] ?? [];
+                if (!is_array($items) || empty($items) || !isset($items[0])) continue;
+                echo '<div class="mr-dasha-section-heading">' . esc_html($sec_meta['heading']) . '</div>';
+                echo '<div class="mr-dasha-level-grid">';
+                foreach ($items as $item) {
+                    if (!is_array($item)) continue;
+                    $p_name = $item['name'] ?? ($item['planet'] ?? '');
+                    $p_key  = $item['key'] ?? $p_name;
+                    $glyph  = $planet_glyphs[$p_name] ?? ($planet_glyphs[$p_key] ?? $p_name);
+                    $is_curr = ($sec_meta['active'] !== '' && ($p_key === $sec_meta['active'] || $p_name === $sec_meta['active']));
+                    ?>
+                    <div class="mr-dasha-level-card"<?php echo $is_curr ? ' style="border-color: #D97706; background: #FFFDF5;"' : ''; ?>>
+                        <div>
+                            <div class="mr-dasha-level-top">
+                                <span class="mr-dasha-level-tag"><?php echo esc_html($sec_meta['tag']); ?></span>
+                                <?php if ($is_curr): ?>
+                                    <span class="mr-dasha-level-tag" style="background: #DCFCE7; color: #166534;"><?php echo esc_html($active_badge); ?></span>
+                                <?php endif; ?>
+                            </div>
+                            <div class="mr-dasha-level-planet"><?php echo esc_html($glyph); ?></div>
+                        </div>
+                        <div class="mr-dasha-level-dates">
+                            <span><strong><?php echo esc_html($from_lbl); ?></strong> <?php echo mr_dasha_format_date($item['start'] ?? ''); ?></span>
+                            <span><strong><?php echo esc_html($to_lbl); ?></strong> <?php echo mr_dasha_format_date($item['end'] ?? ''); ?></span>
+                        </div>
+                    </div>
+                    <?php
+                }
+                echo '</div>';
+            }
+        } elseif (is_array($res)) {
+            echo '<div class="mr-dasha-section-heading">📜 ' . ($lang === 'hi' ? 'संपूर्ण 120 वर्षीय जीवन महादशा चक्र' : 'Complete 120-Year Lifetime Mahadasha Timeline') . '</div>';
+            echo '<div class="mr-dasha-level-grid">';
             foreach ($res as $item) {
                 if (!is_array($item)) continue;
                 $p_name = $item['name'] ?? ($item['planet'] ?? '');
-                $glyph  = $planet_glyphs[$p_name] ?? $p_name;
+                $p_key  = $item['key'] ?? $p_name;
+                $glyph  = $planet_glyphs[$p_name] ?? ($planet_glyphs[$p_key] ?? $p_name);
                 ?>
                 <div class="mr-dasha-level-card">
                     <div>
@@ -1372,33 +1443,48 @@ function mr_dasha_render_result($tool, $params) {
                         <div class="mr-dasha-level-planet"><?php echo esc_html($glyph); ?></div>
                     </div>
                     <div class="mr-dasha-level-dates">
-                        <span><strong>From:</strong> <?php echo mr_dasha_format_date($item['start'] ?? ''); ?></span>
-                        <span><strong>To:</strong> <?php echo mr_dasha_format_date($item['end'] ?? ''); ?></span>
+                        <span><strong><?php echo esc_html($from_lbl); ?></strong> <?php echo mr_dasha_format_date($item['start'] ?? ''); ?></span>
+                        <span><strong><?php echo esc_html($to_lbl); ?></strong> <?php echo mr_dasha_format_date($item['end'] ?? ''); ?></span>
                     </div>
                 </div>
                 <?php
             }
+            echo '</div>';
         }
-        echo '</div>';
 
     /* ----------------------------------------------------
        SUB-VIEW 3: MAHADASHA PREDICTIONS
        ---------------------------------------------------- */
     } elseif ($tool === 'maha-dasha-predictions') {
         echo '<div class="mr-dasha-section-heading">🔮 ' . ($lang === 'hi' ? 'ग्रह दशा फलित एवं ज्योतिषीय प्रभाव' : 'Astrological Predictions & Period Effects') . '</div>';
-        if (is_array($res)) {
-            foreach ($res as $k => $item) {
+        $pred_rows = (isset($res['dashas']) && is_array($res['dashas'])) ? $res['dashas'] : (is_array($res) ? $res : []);
+        if (!empty($pred_rows)) {
+            foreach ($pred_rows as $k => $item) {
                 if (!is_array($item)) continue;
-                $planet = $item['planet'] ?? ($item['name'] ?? $k);
+                $planet = $item['dasha'] ?? ($item['planet'] ?? ($item['name'] ?? (is_string($k) ? $k : '')));
                 $glyph  = $planet_glyphs[$planet] ?? $planet;
-                $pred   = $item['prediction'] ?? ($item['desc'] ?? ($item['description'] ?? ''));
-                if (!$pred && isset($item['text'])) $pred = $item['text'];
+                $pred   = $item['prediction'] ?? ($item['bot_response'] ?? ($item['desc'] ?? ($item['description'] ?? ($item['text'] ?? ''))));
+                $start_y = mr_dasha_format_date($item['dasha_start_year'] ?? ($item['start'] ?? ''));
+                $end_y   = mr_dasha_format_date($item['dasha_end_year'] ?? ($item['end'] ?? ''));
+                $zodiac_info = $item['planet_in_zodiac'] ?? '';
+                if (!$planet && !$pred) continue;
                 ?>
                 <div class="mr-dasha-pred-card">
                     <div class="mr-dasha-pred-header">
-                        <div class="mr-dasha-pred-planet"><?php echo esc_html($glyph); ?></div>
-                        <span class="mr-dasha-level-tag">Planetary Influence</span>
+                        <div class="mr-dasha-pred-planet"><?php echo esc_html($glyph ?: ($lang === 'hi' ? 'महादशा' : 'Mahadasha')); ?></div>
+                        <span class="mr-dasha-level-tag">
+                            <?php
+                            if ($start_y || $end_y) {
+                                echo esc_html(trim($start_y . ' — ' . $end_y, ' —'));
+                            } else {
+                                echo ($lang === 'hi') ? 'ग्रह प्रभाव' : 'Planetary Influence';
+                            }
+                            ?>
+                        </span>
                     </div>
+                    <?php if ($zodiac_info): ?>
+                        <div style="font-size: 12.5px; font-weight: 700; color: var(--mr-dasha-primary); margin-bottom: 8px;"><?php echo esc_html($zodiac_info); ?></div>
+                    <?php endif; ?>
                     <div class="mr-dasha-pred-body">
                         <?php echo nl2br(esc_html($pred)); ?>
                     </div>
@@ -1411,9 +1497,63 @@ function mr_dasha_render_result($tool, $params) {
        SUB-VIEW 4: ANTARDASHA MATRIX
        ---------------------------------------------------- */
     } elseif ($tool === 'antar-dasha') {
+        $from_lbl = ($lang === 'hi') ? 'आरंभ:' : 'From:';
+        $to_lbl   = ($lang === 'hi') ? 'समाप्ति:' : 'To:';
+        $initial_lbl = ($lang === 'hi') ? 'जन्म / प्रारंभिक काल' : 'Birth / Initial Cycle';
         echo '<div class="mr-dasha-section-heading">🧭 ' . ($lang === 'hi' ? 'अंतर्दशा उप-काल विवरण' : 'Antardasha Sub-period Matrix') . '</div>';
-        echo '<div class="mr-dasha-level-grid">';
-        if (is_array($res)) {
+
+        if (isset($res['antardashas']) && is_array($res['antardashas'])) {
+            $matrix_names = $res['antardashas'];
+            $matrix_dates = is_array($res['antardasha_order'] ?? null) ? $res['antardasha_order'] : [];
+            $prev_end_date = '';
+
+            foreach ($matrix_names as $m_idx => $sub_names) {
+                if (!is_array($sub_names) || empty($sub_names)) continue;
+                $first_pair = (string) ($sub_names[0] ?? '');
+                $pair_parts = explode('/', $first_pair);
+                $maha_name  = trim($pair_parts[0] ?? '');
+                $maha_glyph = $planet_glyphs[$maha_name] ?? $maha_name;
+                $sub_dates  = is_array($matrix_dates[$m_idx] ?? null) ? $matrix_dates[$m_idx] : [];
+                $maha_start = $prev_end_date;
+                $maha_end   = !empty($sub_dates) ? end($sub_dates) : '';
+                ?>
+                <div class="mr-dasha-section-heading" style="margin-top: 22px; font-size: 16px;">
+                    <?php
+                    echo esc_html($maha_glyph . ($lang === 'hi' ? ' महादशा — अंतर्दशाएं' : ' Mahadasha — Antardashas'));
+                    if ($maha_end) {
+                        $span_str = $maha_start
+                            ? (mr_dasha_format_date($maha_start) . ' → ' . mr_dasha_format_date($maha_end))
+                            : ($to_lbl . ' ' . mr_dasha_format_date($maha_end));
+                        echo ' <span class="mr-dasha-level-tag" style="margin-left: auto; text-transform: none;">' . esc_html($span_str) . '</span>';
+                    }
+                    ?>
+                </div>
+                <div class="mr-dasha-level-grid">
+                    <?php foreach ($sub_names as $s_idx => $pair_label):
+                        $end_raw   = $sub_dates[$s_idx] ?? '';
+                        $start_raw = $prev_end_date;
+                        if ($end_raw !== '') {
+                            $prev_end_date = $end_raw;
+                        }
+                        ?>
+                        <div class="mr-dasha-level-card">
+                            <div>
+                                <div class="mr-dasha-level-top">
+                                    <span class="mr-dasha-level-tag"><?php echo ($lang === 'hi') ? 'अंतर्दशा' : 'Antardasha'; ?></span>
+                                </div>
+                                <div class="mr-dasha-level-planet"><?php echo esc_html($pair_label); ?></div>
+                            </div>
+                            <div class="mr-dasha-level-dates">
+                                <span><strong><?php echo esc_html($from_lbl); ?></strong> <?php echo $start_raw !== '' ? mr_dasha_format_date($start_raw) : esc_html($initial_lbl); ?></span>
+                                <span><strong><?php echo esc_html($to_lbl); ?></strong> <?php echo mr_dasha_format_date($end_raw); ?></span>
+                            </div>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+                <?php
+            }
+        } elseif (is_array($res)) {
+            echo '<div class="mr-dasha-level-grid">';
             foreach ($res as $item) {
                 if (!is_array($item)) continue;
                 $name = $item['name'] ?? ($item['planet'] ?? 'Sub-period');
@@ -1426,14 +1566,14 @@ function mr_dasha_render_result($tool, $params) {
                         <div class="mr-dasha-level-planet"><?php echo esc_html($name); ?></div>
                     </div>
                     <div class="mr-dasha-level-dates">
-                        <span><strong>From:</strong> <?php echo mr_dasha_format_date($item['start'] ?? ''); ?></span>
-                        <span><strong>To:</strong> <?php echo mr_dasha_format_date($item['end'] ?? ''); ?></span>
+                        <span><strong><?php echo esc_html($from_lbl); ?></strong> <?php echo mr_dasha_format_date($item['start'] ?? ''); ?></span>
+                        <span><strong><?php echo esc_html($to_lbl); ?></strong> <?php echo mr_dasha_format_date($item['end'] ?? ''); ?></span>
                     </div>
                 </div>
                 <?php
             }
+            echo '</div>';
         }
-        echo '</div>';
 
     /* ----------------------------------------------------
        SUB-VIEW 5: CURRENT SADE SATI
@@ -1539,12 +1679,12 @@ function mr_dasha_render_result($tool, $params) {
                         <tbody>
                             <?php foreach ($res as $row):
                                 if (!is_array($row)) continue;
-                                $is_retro = !empty($row['is_retrograde']);
+                                $is_retro = !empty($row['is_retrograde']) || !empty($row['retro']);
                             ?>
                             <tr>
                                 <td style="font-weight: 700; color: var(--mr-dasha-amber-dark);"><?php echo esc_html($row['type'] ?? 'Sade Sati'); ?></td>
-                                <td><?php echo esc_html($row['summary'] ?? ($row['phase'] ?? '—')); ?></td>
-                                <td><strong><?php echo esc_html($row['transit_zodiac'] ?? ($row['sign'] ?? '—')); ?></strong></td>
+                                <td><?php echo esc_html($row['dhaiya'] ?? ($row['summary'] ?? ($row['phase'] ?? '—'))); ?></td>
+                                <td><strong><?php echo esc_html($row['zodiac'] ?? ($row['transit_zodiac'] ?? ($row['sign'] ?? '—'))); ?></strong></td>
                                 <td><?php echo mr_dasha_format_date($row['start_date'] ?? ''); ?></td>
                                 <td><?php echo mr_dasha_format_date($row['end_date'] ?? ''); ?></td>
                                 <td>
@@ -1554,9 +1694,9 @@ function mr_dasha_render_result($tool, $params) {
                                 </td>
                                 <td>
                                     <?php if ($is_retro): ?>
-                                        <span class="mr-dasha-badge-retro">[R] Retrograde</span>
+                                        <span class="mr-dasha-badge-retro"><?php echo ($lang === 'hi') ? '[R] वक्री' : '[R] Retrograde'; ?></span>
                                     <?php else: ?>
-                                        <span style="color:#16A34A; font-weight:700;">Direct</span>
+                                        <span style="color:#16A34A; font-weight:700;"><?php echo ($lang === 'hi') ? 'सीधी (Direct)' : 'Direct'; ?></span>
                                     <?php endif; ?>
                                 </td>
                             </tr>
