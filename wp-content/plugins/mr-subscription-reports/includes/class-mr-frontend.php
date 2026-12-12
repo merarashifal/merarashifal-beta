@@ -52,12 +52,13 @@ class MR_Frontend {
             '6.4.0'
         );
 
-        $css_ver = file_exists(dirname(dirname(__FILE__)) . '/assets/css/mr-reports.css') ? filemtime(dirname(dirname(__FILE__)) . '/assets/css/mr-reports.css') : '1.2.0';
+        $css_rel = file_exists(dirname(dirname(__FILE__)) . '/assets/css/mr-reports.min.css') ? 'assets/css/mr-reports.min.css' : 'assets/css/mr-reports.css';
+        $css_ver = file_exists(dirname(dirname(__FILE__)) . '/' . $css_rel) ? filemtime(dirname(dirname(__FILE__)) . '/' . $css_rel) : '1.2.0';
         $js_ver  = file_exists(dirname(dirname(__FILE__)) . '/assets/js/mr-reports.js') ? filemtime(dirname(dirname(__FILE__)) . '/assets/js/mr-reports.js') : '1.2.0';
 
         wp_enqueue_style(
             'mr-reports-css',
-            plugins_url('assets/css/mr-reports.css', dirname(__FILE__)),
+            plugins_url($css_rel, dirname(__FILE__)),
             ['mr-font-awesome'],
             $css_ver
         );

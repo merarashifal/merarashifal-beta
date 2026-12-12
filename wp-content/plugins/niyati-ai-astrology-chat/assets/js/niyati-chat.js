@@ -548,23 +548,23 @@
 
                     <form id="niyati-birth-form">
                         <div class="niyati-form-group">
-                            <label id="niyati-lbl-name">Full Name:</label>
+                            <label id="niyati-lbl-name" for="niyati-input-name">Full Name:</label>
                             <input type="text" id="niyati-input-name" placeholder="e.g. Rahul Sharma" required>
                         </div>
 
                         <div style="display:flex; gap:10px;">
                             <div class="niyati-form-group" style="flex:1;">
-                                <label id="niyati-lbl-dob">Date of Birth (DOB):</label>
+                                <label id="niyati-lbl-dob" for="niyati-input-dob">Date of Birth (DOB):</label>
                                 <input type="date" id="niyati-input-dob" required>
                             </div>
                             <div class="niyati-form-group" style="flex:1;">
-                                <label id="niyati-lbl-tob">Time of Birth (Time):</label>
+                                <label id="niyati-lbl-tob" for="niyati-input-tob">Time of Birth (Time):</label>
                                 <input type="time" id="niyati-input-tob" value="12:00" required>
                             </div>
                         </div>
 
                         <div class="niyati-form-group">
-                            <label id="niyati-lbl-pob">Place of Birth:</label>
+                            <label id="niyati-lbl-pob" for="niyati-input-pob">Place of Birth:</label>
                             <input type="text" id="niyati-input-pob" placeholder="e.g. New Delhi, Mumbai, New York..." autocomplete="off" required>
                             <div id="niyati-pob-results" class="niyati-city-results"></div>
                             <input type="hidden" id="niyati-input-lat" value="28.6139">
@@ -574,14 +574,14 @@
 
                         <div style="display:flex; gap:10px;">
                             <div class="niyati-form-group" style="flex:1;">
-                                <label id="niyati-lbl-gender">Gender:</label>
+                                <label id="niyati-lbl-gender" for="niyati-input-gender">Gender:</label>
                                 <select id="niyati-input-gender">
                                     <option value="male" selected>Male (पुरुष)</option>
                                     <option value="female">Female (महिला)</option>
                                 </select>
                             </div>
                             <div class="niyati-form-group" style="flex:1;">
-                                <label id="niyati-lbl-lang">Preferred Language:</label>
+                                <label id="niyati-lbl-lang" for="niyati-input-lang">Preferred Language:</label>
                                 <select id="niyati-input-lang">
                                     <option value="en" selected>English</option>
                                     <option value="hi">हिंदी (Hindi)</option>

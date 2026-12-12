@@ -120,12 +120,11 @@ add_filter('script_loader_tag', function($tag, $handle, $src) {
         'wp-bottom-menu',
         'astra-theme-js',
         'mr-reports',
+        'mr-reports-js',
         'mr-account',
         'mr-cookie-consent',
         'imagesloaded',
         'flatpickr',
-        'wp-i18n',
-        'wp-hooks',
         'google-maps-places',
         'global-city-autocomplete',
         'razorpay-checkout',
@@ -142,6 +141,37 @@ add_filter('script_loader_tag', function($tag, $handle, $src) {
 
     return $tag;
 }, 20, 3);
+
+// 3b. Load non-critical floating/modal/icon stylesheets asynchronously so they do not block First Contentful Paint
+add_filter('style_loader_tag', function($html, $handle, $href, $media) {
+    if (is_admin()) return $html;
+
+    $async_styles = [
+        'mr-font-awesome',
+        'niyati-chat-css',
+        'mr-cookie-consent',
+        'mr-reports-css',
+        'mr-account-css',
+        'elementor-icons-fa-brands',
+        'elementor-icons-fa-solid',
+        'elementor-icons-fa-regular',
+        'elementor-icons-shared-0',
+        'font-awesome-5-all',
+    ];
+
+    if (in_array($handle, $async_styles, true) && strpos($html, "media='print'") === false && strpos($html, 'media="print"') === false) {
+        $async_tag = str_replace(
+            ["media='all'", 'media="all"'],
+            ["media='print' onload=\"this.media='all'\"", 'media="print" onload="this.media=\'all\'"'],
+            $html
+        );
+        if ($async_tag !== $html) {
+            return $async_tag . '<noscript>' . $html . '</noscript>';
+        }
+    }
+
+    return $html;
+}, 20, 4);
 
 // 4. Dequeue Unused Styles & Duplicate Font Awesome on Front Page (Reduces CSS from 45 to ~25)
 add_action('wp_enqueue_scripts', function() {
@@ -867,11 +897,82 @@ add_action('wp_footer', function() {
                     inp.setAttribute('min', '1920-01-01');
                 }
             });
+            // Normalize any positive tabindex (> 0) injected by third-party datepickers (e.g. flatpickr-mobile)
+            function normalizePositiveTabindex() {
+                document.querySelectorAll('[tabindex]').forEach(function(el) {
+                    var ti = parseInt(el.getAttribute('tabindex'), 10);
+                    if (ti > 0) {
+                        el.setAttribute('tabindex', '0');
+                    }
+                });
+            }
+            normalizePositiveTabindex();
+            setTimeout(normalizePositiveTabindex, 500);
         });
     })();
     </script>
     <?php
 }, 998);
+
+// 10. Phase 1 Performance & Accessibility Stabilization (CLS, Logo Aspect Ratio, Emoji Sizing, Main Landmark)
+add_action('wp_head', 'mr_phase1_critical_cls_and_a11y_css', 1);
+
+/**
+ * Outputs critical inline CSS early in <head> to prevent header/logo layout shifts,
+ * enforce natural logo aspect ratio (539x252), and size WordPress emoji SVGs.
+ */
+function mr_phase1_critical_cls_and_a11y_css() {
+    if (is_admin()) return;
+    ?>
+    <style id="mr-phase1-critical-css">
+        header#masthead, header.hfe-site-header { min-height: 76px; }
+        .hfe-retina-img { aspect-ratio: 539 / 252; height: auto !important; }
+        img.emoji, img.wp-smiley { width: 1em !important; height: 1em !important; }
+        header .elementor-nav-menu--main ul.sub-menu { display: none; }
+        .af-super-grid { contain: layout style; }
+    </style>
+    <?php
+}
+
+add_action('template_redirect', 'mr_phase1_start_html_buffer', 20);
+
+/**
+ * Starts a lightweight output buffer on public HTML pages to add missing <main> landmark,
+ * explicit logo width/height attributes, and clean invalid ARIA listitem roles.
+ */
+function mr_phase1_start_html_buffer() {
+    if (is_admin() || wp_doing_ajax() || (defined('REST_REQUEST') && REST_REQUEST) || is_feed() || is_robots()) {
+        return;
+    }
+    ob_start('mr_phase1_process_html_output');
+}
+
+function mr_phase1_process_html_output($html) {
+    if (empty($html) || stripos($html, '<html') === false) {
+        return $html;
+    }
+
+    // 1. Guarantee a main landmark if the active template lacks <main>
+    if (stripos($html, '<main') === false && strpos($html, 'id="content"') !== false) {
+        $html = preg_replace('/<div\s+id="content"\s+class="site-content"/i', '<div id="content" class="site-content" role="main"', $html, 1);
+    } elseif (stripos($html, '<main') === false && strpos($html, 'id=content') !== false) {
+        $html = preg_replace('/<div\s+id=content\s+class=site-content/i', '<div id=content class=site-content role="main"', $html, 1);
+    }
+
+    // 2. Ensure header retina logo has explicit intrinsic dimensions (539x252) to prevent CLS
+    $html = preg_replace_callback('/<img\b[^>]*class="[^"]*hfe-retina-img[^"]*"[^>]*>/i', function($m) {
+        $tag = $m[0];
+        if (stripos($tag, 'width=') === false && stripos($tag, 'height=') === false) {
+            $tag = preg_replace('/<img\b/i', '<img width="539" height="252"', $tag, 1);
+        }
+        return $tag;
+    }, $html);
+
+    // 3. Remove invalid role="listitem" on <article class="elementor-post..."> when not inside role="list"
+    $html = preg_replace('/(<article\b[^>]*class="[^"]*elementor-post[^"]*"[^>]*)\s+role=["\']listitem["\']/i', '$1', $html);
+
+    return $html;
+}
 
 // 5. Production Security Hardening (Disable XML-RPC, WP Version Meta, and Public User Enumeration)
 add_filter('xmlrpc_enabled', '__return_false');

@@ -62,7 +62,7 @@
 }
 
 .mr-cookie-policy-link {
-    color: #d97706 !important;
+    color: #b45309 !important;
     font-weight: 600 !important;
     text-decoration: underline !important;
     text-underline-offset: 2px !important;
@@ -102,18 +102,18 @@
 
 /* Accept All Button - MeraRashifal Vibrant Gold/Saffron */
 .mr-cookie-btn-accept {
-    background: linear-gradient(135deg, #f58220 0%, #e06c11 100%) !important;
+    background: linear-gradient(135deg, #c2410c 0%, #9a3412 100%) !important;
     color: #ffffff !important;
-    border: 1px solid #d9650b !important;
-    box-shadow: 0 2px 4px rgba(245, 130, 32, 0.25);
+    border: 1px solid #9a3412 !important;
+    box-shadow: 0 2px 4px rgba(154, 52, 18, 0.25);
     flex: 1 1 auto;
     text-align: center;
 }
 
 .mr-cookie-btn-accept:hover {
-    background: linear-gradient(135deg, #e57619 0%, #cb5f0c 100%) !important;
+    background: linear-gradient(135deg, #9a3412 0%, #7c2d12 100%) !important;
     transform: translateY(-1px);
-    box-shadow: 0 4px 8px rgba(245, 130, 32, 0.3);
+    box-shadow: 0 4px 8px rgba(154, 52, 18, 0.3);
 }
 
 /* Reject All Button - Neutral Clean Outline */

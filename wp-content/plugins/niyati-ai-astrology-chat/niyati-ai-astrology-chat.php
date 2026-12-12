@@ -138,12 +138,13 @@ class Niyati_Frontend {
     }
 
     public static function register_assets() {
-        $css_ver = file_exists(NIYATI_PLUGIN_DIR . 'assets/css/niyati-chat.css') ? filemtime(NIYATI_PLUGIN_DIR . 'assets/css/niyati-chat.css') : NIYATI_VERSION;
+        $css_rel = file_exists(NIYATI_PLUGIN_DIR . 'assets/css/niyati-chat.min.css') ? 'assets/css/niyati-chat.min.css' : 'assets/css/niyati-chat.css';
+        $css_ver = file_exists(NIYATI_PLUGIN_DIR . $css_rel) ? filemtime(NIYATI_PLUGIN_DIR . $css_rel) : NIYATI_VERSION;
         $js_ver  = file_exists(NIYATI_PLUGIN_DIR . 'assets/js/niyati-chat.js') ? filemtime(NIYATI_PLUGIN_DIR . 'assets/js/niyati-chat.js') : NIYATI_VERSION;
 
         wp_register_style(
             'niyati-chat-css',
-            NIYATI_PLUGIN_URL . 'assets/css/niyati-chat.css',
+            NIYATI_PLUGIN_URL . $css_rel,
             [],
             $css_ver
         );

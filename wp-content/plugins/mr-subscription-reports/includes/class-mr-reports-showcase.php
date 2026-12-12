@@ -931,23 +931,23 @@ class MR_Reports_Showcase {
                 <!-- Category Sorting & Filtering Tabs (Top of Widget) -->
                 <div class="mr-rsc-filter-bar">
                     <div class="mr-rsc-tabs" role="tablist" aria-label="<?php esc_attr_e('Filter Reports by Category', 'merarashifal'); ?>">
-                        <button type="button" class="mr-rsc-tab active" data-filter="all">
+                        <button type="button" class="mr-rsc-tab active" role="tab" aria-selected="true" data-filter="all">
                             <span class="mr-rsc-tab-label">All Reports</span>
                             <span class="mr-rsc-tab-count"><?php echo esc_html($counts['all']); ?></span>
                         </button>
-                        <button type="button" class="mr-rsc-tab" data-filter="horoscope">
+                        <button type="button" class="mr-rsc-tab" role="tab" aria-selected="false" data-filter="horoscope">
                             <span class="mr-rsc-tab-label">Horoscope Report</span>
                             <span class="mr-rsc-tab-count"><?php echo esc_html($counts['horoscope']); ?></span>
                         </button>
-                        <button type="button" class="mr-rsc-tab" data-filter="kundali">
+                        <button type="button" class="mr-rsc-tab" role="tab" aria-selected="false" data-filter="kundali">
                             <span class="mr-rsc-tab-label">Kundali Report</span>
                             <span class="mr-rsc-tab-count"><?php echo esc_html($counts['kundali']); ?></span>
                         </button>
-                        <button type="button" class="mr-rsc-tab" data-filter="numerology">
+                        <button type="button" class="mr-rsc-tab" role="tab" aria-selected="false" data-filter="numerology">
                             <span class="mr-rsc-tab-label">Numerology Report</span>
                             <span class="mr-rsc-tab-count"><?php echo esc_html($counts['numerology']); ?></span>
                         </button>
-                        <button type="button" class="mr-rsc-tab" data-filter="palmistry">
+                        <button type="button" class="mr-rsc-tab" role="tab" aria-selected="false" data-filter="palmistry">
                             <span class="mr-rsc-tab-label">Palmistry Report</span>
                             <span class="mr-rsc-tab-count"><?php echo esc_html($counts['palmistry']); ?></span>
                         </button>
@@ -1116,8 +1116,9 @@ class MR_Reports_Showcase {
                         currentCategory = cat;
                         currentSub = 'all';
 
-                        tabs.forEach(function(t) { t.classList.remove('active'); });
+                        tabs.forEach(function(t) { t.classList.remove('active'); t.setAttribute('aria-selected', 'false'); });
                         tab.classList.add('active');
+                        tab.setAttribute('aria-selected', 'true');
 
                         var hasSub = false;
                         subGroups.forEach(function(g) {
@@ -1543,9 +1544,9 @@ class MR_Reports_Showcase {
         .mr-rsc-badge-discount {
             top: 10px;
             right: 10px;
-            background: #059669;
+            background: #047857;
             color: #ffffff;
-            box-shadow: 0 2px 6px rgba(5, 150, 105, 0.3);
+            box-shadow: 0 2px 6px rgba(4, 120, 87, 0.3);
         }
 
         /* Card Body */
@@ -1613,7 +1614,7 @@ class MR_Reports_Showcase {
         }
         .mr-rsc-price-reg {
             font-size: 13px;
-            color: #9ca3af;
+            color: #57606a;
             text-decoration: line-through;
             font-weight: 500;
         }
@@ -2172,7 +2173,7 @@ class MR_Reports_Showcase {
         }
         .mr-rsc-vert-price-row .mr-rsc-price-reg {
             font-size: 11.5px !important;
-            color: #9ca3af;
+            color: #57606a;
             text-decoration: line-through;
             margin-left: 3px;
         }

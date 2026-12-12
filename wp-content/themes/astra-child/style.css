@@ -8,8 +8,7 @@
  Version:      1.0.0
 */
 
-/* Import parent theme CSS */
-@import url("../astra/style.css");
+/* Parent theme style is enqueued via wp_enqueue_style in functions.php (removed duplicate @import) */
 
 /* Your custom styles go below */
 
