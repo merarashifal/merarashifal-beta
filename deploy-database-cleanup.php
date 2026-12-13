@@ -97,6 +97,8 @@ $candidate_abandoned_bases = [
         $db_name = DB_NAME;
         $total_tables = (int) $wpdb->get_var("SELECT count(*) FROM information_schema.TABLES WHERE table_schema = '{$db_name}'");
         $total_size_mb = (float) $wpdb->get_var("SELECT ROUND(SUM(data_length + index_length) / 1024 / 1024, 2) FROM information_schema.TABLES WHERE table_schema = '{$db_name}'");
+        $total_free_mb = (float) $wpdb->get_var("SELECT ROUND(SUM(data_free) / 1024 / 1024, 2) FROM information_schema.TABLES WHERE table_schema = '{$db_name}'");
+        $total_disk_mb = round($total_size_mb + $total_free_mb, 2);
         
         // Find existing abandoned tables
         $found_abandoned = [];
@@ -119,17 +121,18 @@ $candidate_abandoned_bases = [
             $queue_count = (int) $wpdb->get_var("SELECT count(*) FROM `{$queue_tbl}`");
         }
 
-        // Full table breakdown sorted by size DESC
+        // Full table breakdown sorted by physical size (data + index + data_free) DESC
         $all_tables_stats = $wpdb->get_results($wpdb->prepare(
             "SELECT TABLE_NAME AS table_name,
                     TABLE_ROWS AS approx_rows,
                     ROUND(data_length / 1024 / 1024, 2) AS data_mb,
                     ROUND(index_length / 1024 / 1024, 2) AS index_mb,
-                    ROUND((data_length + index_length) / 1024 / 1024, 2) AS total_mb,
+                    ROUND(data_free / 1024 / 1024, 2) AS free_mb,
+                    ROUND((data_length + index_length + data_free) / 1024 / 1024, 2) AS total_mb,
                     ENGINE AS engine
              FROM information_schema.TABLES
              WHERE table_schema = %s
-             ORDER BY (data_length + index_length) DESC",
+             ORDER BY (data_length + index_length + data_free) DESC",
             $db_name
         ), ARRAY_A);
 
@@ -139,7 +142,15 @@ $candidate_abandoned_bases = [
         <div class="stat-grid">
             <div class="stat-card">
                 <div class="stat-val"><?php echo $total_size_mb; ?> MB</div>
-                <div class="stat-lbl">Total Database Size</div>
+                <div class="stat-lbl">Data + Index (<?php echo esc_html($db_name); ?>)</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-val"><?php echo $total_free_mb; ?> MB</div>
+                <div class="stat-lbl">Fragmented (data_free)</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-val"><?php echo $total_disk_mb; ?> MB</div>
+                <div class="stat-lbl">Total Physical Size</div>
             </div>
             <div class="stat-card">
                 <div class="stat-val"><?php echo $total_tables; ?></div>
@@ -177,6 +188,7 @@ $candidate_abandoned_bases = [
                         <th>Approx Rows</th>
                         <th>Data (MB)</th>
                         <th>Index (MB)</th>
+                        <th>Free/Frag (MB)</th>
                         <th>Total (MB)</th>
                         <th>Engine</th>
                     </tr>
@@ -189,6 +201,7 @@ $candidate_abandoned_bases = [
                             <td><?php echo number_format((int)$t['approx_rows']); ?></td>
                             <td><?php echo $t['data_mb']; ?></td>
                             <td><?php echo $t['index_mb']; ?></td>
+                            <td><?php echo $t['free_mb']; ?></td>
                             <td style="font-weight:700; color:<?php echo ((float)$t['total_mb'] >= 5.0) ? '#f87171' : '#34d399'; ?>;"><?php echo $t['total_mb']; ?> MB</td>
                             <td><?php echo esc_html($t['engine']); ?></td>
                         </tr>
