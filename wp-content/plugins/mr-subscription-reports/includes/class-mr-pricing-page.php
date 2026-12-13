@@ -66,8 +66,8 @@ class MR_Pricing_Page {
             ? 'MeraRashifal Pricing | Vedic Astrology Reports, Bundles, Subscriptions & Niyati AI Chat Tokens'
             : 'MeraRashifal Pricing | Vedic Astrology Reports, Combos & Niyati AI Chat Tokens';
         $meta_description = $has_subs
-            ? 'Transparent pricing for MeraRashifal Vedic astrology reports from ₹99, value bundle packages from ₹192, membership subscriptions, and Niyati AI chat tokens from ₹40. 100% Swiss Ephemeris accuracy.'
-            : 'Transparent pricing for MeraRashifal Vedic astrology reports from ₹99, value bundle packages from ₹192, and Niyati AI chat tokens from ₹40. 100% Swiss Ephemeris accuracy.';
+            ? 'Transparent pricing for MeraRashifal Vedic reports from ₹99, bundles from ₹192, subscriptions & Niyati AI tokens from ₹40.'
+            : 'Transparent pricing for MeraRashifal Vedic reports from ₹99, value bundles from ₹192 & Niyati AI chat tokens from ₹40.';
         $meta_keywords    = $has_subs
             ? 'vedic astrology pricing, astrology reports price, astrology bundle reports, astrology subscription plans, buy kundli report bundle, kundali matching cost, niyati ai chat tokens, horoscope report price, palm reading price, janam kundali master report price, dasha timing report, merarashifal pricing'
             : 'vedic astrology pricing, astrology reports price, astrology bundle reports, buy kundli report bundle, kundali matching cost, niyati ai chat tokens, horoscope report price, palm reading price, janam kundali master report price, dasha timing report, merarashifal pricing';

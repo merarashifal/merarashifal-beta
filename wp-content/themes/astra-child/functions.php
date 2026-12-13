@@ -500,8 +500,10 @@ add_action('wp_head', function() {
 }, 20);
 
 // 5. Dynamic Horoscope, Panchang & Core Page Title Optimization (Strictly Under 60 Chars)
-add_filter('wpseo_title', 'mr_optimize_seo_titles', 999);
-add_filter('pre_get_document_title', 'mr_optimize_seo_titles', 999);
+add_filter('wpseo_title', 'mr_optimize_seo_titles', 99999);
+add_filter('pre_get_document_title', 'mr_optimize_seo_titles', 99999);
+add_filter('wpseo_opengraph_title', 'mr_optimize_seo_titles', 99999);
+add_filter('wpseo_twitter_title', 'mr_optimize_seo_titles', 99999);
 
 function mr_optimize_seo_titles($title) {
     if (is_admin()) return $title;
@@ -570,8 +572,10 @@ function mr_optimize_seo_titles($title) {
     return $title;
 }
 
-// 6. Meta Description Overrides for Legal & Static Pages (130-155 Chars)
-add_filter('wpseo_metadesc', 'mr_optimize_seo_descriptions', 999);
+// 6. Meta Description & Social OG Description Overrides (120-155 Chars)
+add_filter('wpseo_metadesc', 'mr_optimize_seo_descriptions', 99999);
+add_filter('wpseo_opengraph_desc', 'mr_optimize_seo_descriptions', 99999);
+add_filter('wpseo_twitter_description', 'mr_optimize_seo_descriptions', 99999);
 
 function mr_optimize_seo_descriptions($desc) {
     if (is_admin()) return $desc;
@@ -1026,6 +1030,16 @@ function mr_phase1_process_html_output($html) {
     // 3. Remove mismatched role="list" / role="listitem" on Elementor post grids (<article> inside <div>)
     $html = preg_replace('/(<div\b[^>]*class=["\']?[^"\'>]*elementor-posts[^"\'>]*["\']?[^>]*)\s+role=["\']?list["\']?/i', '$1', $html);
     $html = preg_replace('/(<article\b[^>]*class=["\']?[^"\'>]*elementor-post[^"\'>]*["\']?[^>]*)\s+role=["\']?listitem["\']?/i', '$1', $html);
+
+    // 4. Guarantee exactly 1 H1 on legal pages where multiple Elementor blocks promoted H2s
+    $req_path = trim(parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?: '', '/');
+    if (in_array($req_path, ['privacy-policy', 'terms-and-conditions'], true)) {
+        $h1_i = 0;
+        $html = preg_replace_callback('/<h1\b([^>]*)>(.*?)<\/h1>/is', function($m) use (&$h1_i) {
+            $h1_i++;
+            return ($h1_i > 1) ? ('<h2' . $m[1] . '>' . $m[2] . '</h2>') : $m[0];
+        }, $html);
+    }
 
     return $html;
 }
