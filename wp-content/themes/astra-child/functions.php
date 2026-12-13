@@ -886,11 +886,11 @@ add_filter('wpseo_locale', function() {
     return 'hi_IN';
 }, 9999);
 
-// Ensure og:image:secure_url is present for HTTPS compatibility
-add_action('wpseo_opengraph', function() {
+// Ensure og:image:secure_url is present right inside the top Yoast <head> block (first 2 KB)
+add_action('wpseo_head', function() {
     $og_img = mr_get_contextual_og_image();
     echo '<meta property="og:image:secure_url" content="' . esc_url($og_img) . '" />' . "\n";
-}, 30);
+}, 25);
 
 /**
  * Safari & Mobile WebKit Navigation Helper:
