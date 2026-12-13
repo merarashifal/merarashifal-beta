@@ -123,12 +123,11 @@ $authorized = $is_admin || $token_valid;
             echo "<div class='log-warn'><strong>Cleaned stale .git/index.lock file.</strong></div>\n";
         }
 
-        // 2. Fetch and pull latest changes from git remote if shell_exec is available
+        // 2. Display git sync output from pre-load sync (avoids duplicate git fetch timeout)
+        if (!empty($pre_git_sync)) {
+            echo "<div class='log-warn'><strong>[GIT SYNC]:</strong> " . esc_html(trim($pre_git_sync)) . "</div>\n";
+        }
         if (function_exists('shell_exec')) {
-            $git_output = @shell_exec('git fetch origin beta 2>&1 && git reset --hard origin/beta 2>&1');
-            if ($git_output) {
-                echo "<div class='log-warn'><strong>[GIT SYNC]:</strong> " . esc_html(trim($git_output)) . "</div>\n";
-            }
             $active_commit = @shell_exec('git log -1 --oneline 2>&1');
             if ($active_commit) {
                 echo "<div class='log-success'><strong>[UPDATED COMMIT]:</strong> " . esc_html(trim($active_commit)) . "</div>\n";
@@ -378,41 +377,56 @@ $authorized = $is_admin || $token_valid;
             }
         }
 
-        $sync_targets = [
-            'wp-content/plugins/mr-subscription-reports',
-            'wp-content/plugins/mr-content-bot',
-            'wp-content/plugins/niyati-ai-astrology-chat',
-            'wp-content/themes/astra-child',
-            'merarashifal-logo.png',
-            'fix-pending-order.php',
-            'sync-homepage-db.php',
-            'deploy-compatibility-db.php',
-            'deploy-remedies-db.php',
-            'deploy-database-cleanup.php',
-            'create_2027_muhurat_pages.php',
-            'snippet_28_new.php',
-            'snippet_33_new.php',
-            'snippet_47_new.php',
-            'snippet_63_new.php',
-            'snippet_64_new.php',
-            'snippet_70_new.php',
-            'snippet_73_new.php',
-            'migrations/001_upgrade_zodiac_compatibility.sql',
-            'migrations/002_upgrade_af_remedies.sql',
-            'output/populate_zodiac_compatibility.sql',
-            'output/compatibility_preview.json',
-            'output/update_af_remedies.sql',
-            'output/update_snippet_33.sql',
-            'output/update_snippet_47.sql',
-            'output/update_snippet_73.sql',
-            'output/af_remedies_preview.json',
-            'update_page_2538.php',
-            'purge-cache.php',
-            'check-integrity.php',
-            'audit-google-hits.php',
-            'robots.txt',
-            'llms.txt',
-        ];
+        $sync_mode = isset($_GET['target']) ? sanitize_text_field($_GET['target']) : 'all';
+        if ($sync_mode === 'snippets') {
+            $sync_targets = [
+                'snippet_28_new.php',
+                'snippet_33_new.php',
+                'snippet_47_new.php',
+                'snippet_63_new.php',
+                'snippet_64_new.php',
+                'snippet_70_new.php',
+                'snippet_73_new.php',
+                'purge-cache.php',
+                'deploy-database-cleanup.php',
+            ];
+        } else {
+            $sync_targets = [
+                'snippet_70_new.php',
+                'purge-cache.php',
+                'deploy-database-cleanup.php',
+                'wp-content/plugins/mr-subscription-reports',
+                'wp-content/plugins/mr-content-bot',
+                'wp-content/plugins/niyati-ai-astrology-chat',
+                'wp-content/themes/astra-child',
+                'merarashifal-logo.png',
+                'fix-pending-order.php',
+                'sync-homepage-db.php',
+                'deploy-compatibility-db.php',
+                'deploy-remedies-db.php',
+                'create_2027_muhurat_pages.php',
+                'snippet_28_new.php',
+                'snippet_33_new.php',
+                'snippet_47_new.php',
+                'snippet_63_new.php',
+                'snippet_64_new.php',
+                'snippet_73_new.php',
+                'migrations/001_upgrade_zodiac_compatibility.sql',
+                'migrations/002_upgrade_af_remedies.sql',
+                'output/populate_zodiac_compatibility.sql',
+                'output/compatibility_preview.json',
+                'output/update_af_remedies.sql',
+                'output/update_snippet_33.sql',
+                'output/update_snippet_47.sql',
+                'output/update_snippet_73.sql',
+                'output/af_remedies_preview.json',
+                'update_page_2538.php',
+                'check-integrity.php',
+                'audit-google-hits.php',
+                'robots.txt',
+                'llms.txt',
+            ];
+        }
 
         $ignored_patterns = [
             'wp-config.php',
@@ -493,9 +507,10 @@ $authorized = $is_admin || $token_valid;
             echo "<div class='log-success'>[CACHE] OPcache reset successfully.</div>\n";
         }
 
-        // Trigger production cache purge endpoint
+        // Trigger production cache purge endpoint (with timeout)
         $purge_url = 'https://merarashifal.com/purge-cache.php?token=mr_deploy_2026';
-        $purge_res = @file_get_contents($purge_url);
+        $purge_ctx = stream_context_create(['http' => ['timeout' => 10, 'header' => "User-Agent: Mozilla/5.0\r\n"]]);
+        $purge_res = @file_get_contents($purge_url, false, $purge_ctx);
         if ($purge_res !== false) {
             echo "<div class='log-success'>[PURGE] Live Cache Purge executed: <pre style='margin:4px 0; color:#34d399;'>" . esc_html(trim($purge_res)) . "</pre></div>\n";
         } else {

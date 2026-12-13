@@ -66,6 +66,21 @@ if (file_exists($wp_load)) {
         $placeholders = implode("','", array_map('esc_sql', $keys_to_clean));
         $deleted = $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name IN ('{$placeholders}')");
         echo "Database Cleanup: {$deleted} legacy plain-text key records removed from database.\n";
+
+        // 6b. Keep Snippet 70 (Dasha Calculator Engine) in sync with snippet_70_new.php in this site's DB
+        $s70_file = __DIR__ . '/snippet_70_new.php';
+        $t_snippets = $wpdb->prefix . 'snippets';
+        if (file_exists($s70_file) && $wpdb->get_var("SHOW TABLES LIKE '{$t_snippets}'") === $t_snippets) {
+            $s70_code = preg_replace('/^<\?php\s*/', '', file_get_contents($s70_file));
+            $s70_code = preg_replace('/\?>\s*$/', '', $s70_code);
+            $cur_code = $wpdb->get_var("SELECT code FROM {$t_snippets} WHERE id = 70");
+            if ($cur_code !== null && $cur_code !== $s70_code) {
+                $wpdb->update($t_snippets, ['code' => $s70_code, 'active' => 1], ['id' => 70]);
+                echo "Snippet 70: synced production DB from snippet_70_new.php\n";
+            } else {
+                echo "Snippet 70: DB already in sync\n";
+            }
+        }
     }
 
     // 7. Ensure Niyati floating chat widget is enabled and model is gemini-3.1-flash-lite in database
