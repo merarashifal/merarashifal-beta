@@ -431,8 +431,8 @@ add_action('wp_head', function() {
 
     $home_url = home_url('/');
     
-    // WebSite & Organization Schema on Homepage
-    if (is_front_page()) {
+    // WebSite & Organization Schema on Homepage (skip if Yoast SEO already outputs it to avoid duplicate schema)
+    if (is_front_page() && !defined('WPSEO_VERSION')) {
         $org_schema = [
             '@context' => 'https://schema.org',
             '@graph' => [
@@ -514,22 +514,22 @@ function mr_optimize_seo_titles($title) {
     $today_en = $dt->format('d M Y');
 
     if (is_front_page()) {
-        return "आज का राशिफल ({$today_en}) | पंचांग & कुंडली - MeraRashifal";
+        return "Aaj Ka Rashifal ({$today_en}) | Panchang - MeraRashifal";
     }
 
     if (strpos($uri, '/panchang') !== false) {
         if (strpos($uri, '/tithi') !== false) {
-            return "आज की तिथि ({$today_en}) | Shubh Muhurat - MeraRashifal";
+            return "Today's Tithi ({$today_en}) | Shubh Muhurat - MeraRashifal";
         } elseif (strpos($uri, '/rahukaal') !== false) {
-            return "आज का राहुकाल समय ({$today_en}) | Timing - MeraRashifal";
+            return "Rahu Kaal Today ({$today_en}) | Exact Timing - MeraRashifal";
         } elseif (strpos($uri, '/nakshatra') !== false) {
-            return "आज का नक्षत्र ({$today_en}) | Nakshatra - MeraRashifal";
+            return "Today's Nakshatra ({$today_en}) | Star Timing - MeraRashifal";
         } elseif (strpos($uri, '/choghadiya') !== false) {
-            return "आज का चौघड़िया ({$today_en}) | Shubh Muhurat - MeraRashifal";
+            return "Aaj Ka Choghadiya ({$today_en}) | Muhurat - MeraRashifal";
         } elseif (strpos($uri, '/abhijit') !== false) {
-            return "आज का अभिजीत मुहूर्त ({$today_en}) | Timing - MeraRashifal";
+            return "Abhijit Muhurat Today ({$today_en}) | Timing - MeraRashifal";
         }
-        return "आज का पंचांग ({$today_en}) | Daily Tithi & Muhurat - MeraRashifal";
+        return "Aaj Ka Panchang ({$today_en}) | Today Tithi - MeraRashifal";
     }
 
     $title_map = [
@@ -543,6 +543,7 @@ function mr_optimize_seo_titles($title) {
         'exam' => 'Exam Astrology Hub | Study Remedies - MeraRashifal',
         'about-us' => 'About Us | Vedic Astrology Portal - MeraRashifal',
         'palm-reading' => 'AI Palm Reading & Hast Rekha Scan | MeraRashifal',
+        'pricing' => 'Pricing: Vedic Reports & Niyati AI Plans | MeraRashifal',
         'reports' => 'Personalized Vedic Astrology Reports | MeraRashifal',
         'reports/janam-kundali-master-report' => 'Janam Kundali & 16 Shodashvarga Report | MeraRashifal',
         'reports/dasha-timing-report' => 'Vedic Dasha Life Timing Report | MeraRashifal',
@@ -550,12 +551,14 @@ function mr_optimize_seo_titles($title) {
         'reports/kundali-and-gun-matching-report' => 'Kundali Matching & 36 Gun Milan Report | MeraRashifal',
         'reports/numerology-report' => 'Master Numerology & Lo Shu Grid Report | MeraRashifal',
         'reports/monthly-horoscope-report' => 'Monthly Horoscope & Transit Report | MeraRashifal',
+        'reports/yearly-horoscope-report' => 'Yearly Horoscope Master Report | MeraRashifal',
+        'reports/yearly-horoscope-snapshot-report' => 'Yearly Horoscope Snapshot Report | MeraRashifal',
         'reports/palm-reading-report' => 'Hast Rekha & Palmistry Analysis Report | MeraRashifal',
         'ask-niyati' => 'Ask Niyati | Online Vedic AI Astrologer - MeraRashifal',
         'baby-names' => 'Baby Names Finder: 10,000+ Vedic Names | MeraRashifal',
-        'vivah-muhurat-2027' => 'विवाह मुहूर्त 2027: शुभ तिथियां व लग्न | MeraRashifal',
-        'griha-pravesh-muhurat-2027' => 'गृह प्रवेश मुहूर्त 2027: शुभ तिथियां | MeraRashifal',
-        'vehicle-property-purchase-muhurat-2027' => 'वाहन व संपत्ति खरीद मुहूर्त 2027 | MeraRashifal',
+        'vivah-muhurat-2027' => 'Vivah Muhurat 2027 | Shubh Marriage Dates - MeraRashifal',
+        'griha-pravesh-muhurat-2027' => 'Griha Pravesh Muhurat 2027 | Shubh Dates - MeraRashifal',
+        'vehicle-property-purchase-muhurat-2027' => 'Vehicle & Property Muhurat 2027 | Dates - MeraRashifal',
         'remedies-astrological-emotional-sociological-solutions' => 'Vedic Astrology Remedies for Love & Career | MeraRashifal',
         'muhurat-dates' => 'Shubh Muhurat Dates 2026-2027 (शुभ मुहूर्त) | MeraRashifal',
         'talk-to-astrologer' => 'Talk to Vedic Astrologers Online | MeraRashifal',
@@ -585,15 +588,36 @@ function mr_optimize_seo_descriptions($desc) {
     $today_en = $dt->format('d M Y');
 
     if (is_front_page()) {
-        return "MeraRashifal: Today's Aaj Ka Rashifal ({$today_en}), Drik Ganita Panchang, Shubh Muhurat, Kundali Matching & Vedic Dosh tools.";
+        return "Check Aaj Ka Rashifal ({$today_en}), Today's Drik Ganita Panchang, Shubh Muhurat, Free Kundali Matching, Dosh Check & Baby Names on MeraRashifal.";
+    }
+
+    if (strpos($path, 'panchang') === 0) {
+        if (strpos($path, 'panchang/tithi') === 0) {
+            return "Check Today's Tithi ({$today_en}) with exact Paksha, start and end timings in IST, Nakshatra, and auspicious Shubh Muhurat details on MeraRashifal.";
+        } elseif (strpos($path, 'panchang/rahukaal') === 0) {
+            return "Check Rahu Kaal Today ({$today_en}) with exact city-wise start and end timings in IST, Gulika Kaal, Yamagandam, and Abhijit Muhurat on MeraRashifal.";
+        } elseif (strpos($path, 'panchang/nakshatra') === 0) {
+            return "Check Today's Nakshatra ({$today_en}) with exact start and end timings, Pada, Rashi lord, and auspicious Vedic Muhurat guidance on MeraRashifal.";
+        } elseif (strpos($path, 'panchang/choghadiya') === 0) {
+            return "Check Aaj Ka Choghadiya ({$today_en}) for exact Day and Night Shubh, Labh, Amrit, Char & Rahu Kaal Muhurat timings in IST on MeraRashifal.";
+        } elseif (strpos($path, 'panchang/abhijit') === 0) {
+            return "Check Abhijit Muhurat Today ({$today_en}) with exact auspicious midday start and end timings in IST for new beginnings and important work.";
+        }
+        return "Check Aaj Ka Panchang ({$today_en}) with accurate Drik Ganita Tithi, Nakshatra, Yoga, Karana, Sunrise, Sunset, Rahu Kaal & Shubh Muhurat in IST.";
     }
 
     $desc_map = [
         'horoscope' => "Check Aaj Ka Rashifal ({$today_en}) for all 12 zodiac signs. Accurate daily horoscope predictions, lucky colors & Vedic insights.",
+        'dasha' => 'Calculate your Vimshottari Mahadasha, Antardasha & Pratyantardasha periods online free with accurate Vedic planetary timing on MeraRashifal.',
         'daily-choghadiya-muhurat' => "Check today's Choghadiya Muhurat ({$today_en}). Exact day & night Shubh, Labh, Amrit & Rahu Kaal timings in IST.",
+        'year-horoscope' => 'Read accurate Yearly Horoscope predictions for all 12 zodiac signs covering career, finance, love, health & key planetary transits online.',
+        'yearly-horoscope-prediction' => 'Explore detailed Yearly Horoscope (Varshik Rashifal) predictions for every Rashi with Vedic remedies, lucky months, and transit insights.',
         'dosh' => 'Check Kundali Dosh online free at MeraRashifal. Get instant analysis for Mangal Dosh, Kaal Sarp, Pitra Dosh & effective Vedic remedies.',
         'compatibility-check' => 'Check your Sun Sign and Kundali compatibility in love, friendship & marriage. Free Vedic matchmaking insights on MeraRashifal.',
         'exam' => 'Empower exam preparation with Vedic astrology guidance. Explore zodiac study strategies, focus tips & remedies on MeraRashifal.',
+        'about-us' => "Learn about MeraRashifal, India's trusted Vedic astrology portal combining Drik Ganita Panchang, Swiss Ephemeris Kundali & Niyati AI tools.",
+        'palm-reading' => 'Try free AI Palm Reading (Hast Rekha) online at MeraRashifal. Scan your palm lines for career, marriage, wealth & Vedic palmistry insights.',
+        'baby-names' => 'Explore 10,000+ Hindu, Muslim, Sikh & Christian baby names with authentic meanings, Rashi, Nakshatra & Vedic numerology insights online.',
         'reports' => 'Explore publication-grade Vedic astrology reports with Swiss Ephemeris accuracy: Janam Kundali, Yearly Horoscope, Dasha & Palmistry.',
         'reports/janam-kundali-master-report' => '26-page Janam Kundali report decoding all 16 Shodashvarga charts, Shadbala strength, Raj Yogas, Dosha audits & karmic insights.',
         'reports/dasha-timing-report' => '26-page life timing report decoding your Vimshottari Mahadasha, Antardasha & Pratyantardasha cycles for career, marriage & wealth.',
@@ -601,12 +625,16 @@ function mr_optimize_seo_descriptions($desc) {
         'reports/kundali-and-gun-matching-report' => '24-page marriage audit: 36 Ashtakoot Gun Milan, Manglik balance, Bhakoot & Nadi dosha check, compatibility & remedial solutions.',
         'reports/numerology-report' => '22-page Sankhya Shastra report covering Lo Shu 3x3 grid, Life Path, Destiny & Soul Urge numbers, name alignment & 90-day roadmap.',
         'reports/monthly-horoscope-report' => '13-page monthly Vedic forecast tracking planetary transits through your natal Bhavas, auspicious dates & monthly remedies.',
+        'reports/yearly-horoscope-report' => 'Get your personalized Yearly Horoscope Master Report with month-by-month transit forecasts, Dasha timelines, career, love & Vedic remedies.',
+        'reports/yearly-horoscope-snapshot-report' => 'Order your concise Yearly Horoscope Snapshot Report covering key annual transits, lucky periods, challenges, and personalized Vedic Upay.',
         'reports/palm-reading-report' => '26-page Palmistry report with hand topography maps, Mount potency metrics, career velocity insights & authentic Vedic Upay.',
         'ask-niyati' => 'Consult Niyati, your 24/7 Vedic AI Astrologer. Get instant Kundli analysis, career predictions, marriage matching & satvik remedies.',
         'pricing' => 'Transparent pricing for MeraRashifal Vedic astrology reports from ₹99, bundle packs from ₹192 & Niyati AI chat tokens from ₹40.',
-        'vivah-muhurat-2027' => 'Vivah Muhurat 2027: वर्ष 2027 में शादी-विवाह के सभी शुभ मुहूर्त, सावे, लग्न, तिथियां एवं नक्षत्र जानें — Drik Ganita पंचांग अनुसार।',
-        'griha-pravesh-muhurat-2027' => 'Griha Pravesh Muhurat 2027: वर्ष 2027 में नए घर या फ्लैट में गृह प्रवेश के शुभ मुहूर्त, नक्षत्र, तिथियां एवं पूजा विधि जानें।',
-        'vehicle-property-purchase-muhurat-2027' => 'Vehicle & Property Muhurat 2027: नई कार, बाइक, जमीन, मकान व फ्लैट खरीदने के 2027 के सबसे शुभ मुहूर्त, राहुकाल एवं नक्षत्र।',
+        'vivah-muhurat-2027' => 'Vivah Muhurat 2027: Find all auspicious Hindu marriage dates, Shubh Lagna, Tithi & Nakshatra timings for 2027 as per Drik Ganita Panchang.',
+        'griha-pravesh-muhurat-2027' => 'Griha Pravesh Muhurat 2027: Discover all auspicious dates, Nakshatra, Tithi & Vedic puja timings for housewarming in 2027 on MeraRashifal.',
+        'vehicle-property-purchase-muhurat-2027' => 'Vehicle & Property Muhurat 2027: Check the best auspicious dates, Nakshatra & Shubh timings to buy a new car, bike, home, or plot in 2027.',
+        'remedies-astrological-emotional-sociological-solutions' => 'Discover authentic Vedic astrology remedies (Upay) for love, marriage, career, health & planetary doshas curated by experts on MeraRashifal.',
+        'muhurat-dates' => 'Find auspicious Shubh Muhurat dates for 2026-2027 including Vivah, Griha Pravesh, Namkaran, Vehicle & Property purchase on MeraRashifal.',
         'talk-to-astrologer' => 'Consult verified Vedic astrologers online at MeraRashifal. Get personalized Kundli, career, marriage & Dasha guidance anytime.',
         'cookie-policy' => 'Learn how MeraRashifal uses cookies and similar technologies to enhance your browsing experience, analyze site traffic, and personalize astrology services.',
         'refund-policy' => 'Review the official cancellation and refund policy for personalized horoscope dossiers, astrology reports, and digital consultations on MeraRashifal.',
