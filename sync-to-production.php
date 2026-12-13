@@ -390,6 +390,11 @@ $authorized = $is_admin || $token_valid;
                 'purge-cache.php',
                 'deploy-database-cleanup.php',
             ];
+        } elseif ($sync_mode === 'billing') {
+            $sync_targets = [
+                'wp-content/plugins/mr-subscription-reports/includes/class-mr-invoice.php',
+                'purge-cache.php',
+            ];
         } else {
             $sync_targets = [
                 'snippet_70_new.php',

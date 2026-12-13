@@ -33,6 +33,9 @@ class MR_Invoice {
         // Async background invoice generation and email worker
         add_action('wp_ajax_mr_async_invoice_worker', [__CLASS__, 'ajax_async_invoice_worker']);
         add_action('wp_ajax_nopriv_mr_async_invoice_worker', [__CLASS__, 'ajax_async_invoice_worker']);
+
+        // Central MeraRashifal Technologies Billing API for AstroAllAPI / Chat SaaS
+        add_action('rest_api_init', [__CLASS__, 'register_central_billing_routes']);
     }
 
     /**
@@ -65,6 +68,7 @@ class MR_Invoice {
      * @return string
      */
     public static function generate_next_invoice_number() {
+        global $wpdb;
         $dt = new DateTime('now', new DateTimeZone('Asia/Kolkata'));
         $year         = (int)$dt->format('Y');
         $month        = (int)$dt->format('n');
@@ -80,16 +84,40 @@ class MR_Invoice {
         }
         $fy_str = $fy_start . '-' . $fy_end;
 
-        // Atomic sequence increment
-        $seq = (int)get_option(self::SEQ_OPTION_KEY, 1);
-        if ($seq <= 0) {
-            $seq = 1;
+        // Bypass WP object cache & serialize concurrent web workers with MySQL advisory lock
+        $lock_acquired = (int)$wpdb->get_var("SELECT GET_LOCK('mr_invoice_seq_lock', 5)");
+        try {
+            $raw_seq = $wpdb->get_var($wpdb->prepare(
+                "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s LIMIT 1",
+                self::SEQ_OPTION_KEY
+            ));
+            $seq = ($raw_seq !== null) ? (int)$raw_seq : (int)get_option(self::SEQ_OPTION_KEY, 1);
+            if ($seq <= 0) {
+                $seq = 1;
+            }
+
+            $table = $wpdb->prefix . 'mr_transactions';
+            while (true) {
+                $seq_padded = sprintf('%05d', $seq);
+                $candidate  = "MT/{$fy_str}/{$month_padded}/{$seq_padded}";
+                $exists     = $wpdb->get_var($wpdb->prepare(
+                    "SELECT id FROM $table WHERE invoice_number = %s LIMIT 1",
+                    $candidate
+                ));
+                if (!$exists) {
+                    break;
+                }
+                $seq++;
+            }
+
+            update_option(self::SEQ_OPTION_KEY, $seq + 1);
+            wp_cache_delete(self::SEQ_OPTION_KEY, 'options');
+            return $candidate;
+        } finally {
+            if ($lock_acquired === 1) {
+                $wpdb->query("SELECT RELEASE_LOCK('mr_invoice_seq_lock')");
+            }
         }
-        update_option(self::SEQ_OPTION_KEY, $seq + 1);
-
-        $seq_padded = sprintf('%05d', $seq);
-
-        return "MT/{$fy_str}/{$month_padded}/{$seq_padded}";
     }
 
     /**
@@ -831,5 +859,177 @@ class MR_Invoice {
             'id'         => $internal_id,
             'k'          => $k,
         ], home_url('/'));
+    }
+
+    /**
+     * Derive HMAC signing key for cross-platform billing calls from AstroAllAPI.
+     */
+    private static function get_central_billing_signing_key() {
+        $raw = (defined('MR_BILLING_SHARED_SECRET') && MR_BILLING_SHARED_SECRET)
+            ? MR_BILLING_SHARED_SECRET
+            : (class_exists('MR_Razorpay') ? MR_Razorpay::get_live_key_secret() : '');
+        $raw = trim((string)$raw);
+        if ($raw === '') {
+            return '';
+        }
+        return hash_hmac('sha256', 'mr-central-billing-v1', $raw);
+    }
+
+    /**
+     * Verify signed request headers from AstroAllAPI backend.
+     */
+    private static function verify_central_billing_signature($request) {
+        $signing_key = self::get_central_billing_signing_key();
+        if ($signing_key === '') {
+            return new WP_Error('billing_not_configured', 'Central billing secret unavailable', ['status' => 503]);
+        }
+        $ts  = trim((string)$request->get_header('x-mr-billing-timestamp'));
+        $sig = strtolower(trim((string)$request->get_header('x-mr-billing-signature')));
+        if ($ts === '' || !ctype_digit($ts) || $sig === '') {
+            return new WP_Error('missing_signature', 'Missing central billing signature headers', ['status' => 401]);
+        }
+        if (abs(time() - intval($ts)) > 300) {
+            return new WP_Error('expired_signature', 'Central billing signature timestamp expired', ['status' => 401]);
+        }
+        $raw_body = (string)$request->get_body();
+        $expected = hash_hmac('sha256', $ts . '.' . $raw_body, $signing_key);
+        if (!hash_equals($expected, $sig)) {
+            return new WP_Error('invalid_signature', 'Invalid central billing signature', ['status' => 401]);
+        }
+        return true;
+    }
+
+    /**
+     * Register central REST API routes for unified MeraRashifal Technologies invoicing.
+     */
+    public static function register_central_billing_routes() {
+        register_rest_route('mr/v1', '/billing/issue-invoice', [
+            'methods'             => 'POST',
+            'callback'            => [__CLASS__, 'rest_issue_external_invoice'],
+            'permission_callback' => '__return_true',
+        ]);
+    }
+
+    /**
+     * Allocate an official sequential MT/{FY}/{MM}/{SEQ} invoice number and log
+     * the AstroAllAPI transaction inside af_mr_transactions idempotently.
+     */
+    public static function rest_issue_external_invoice($request) {
+        $auth = self::verify_central_billing_signature($request);
+        if (is_wp_error($auth)) {
+            return $auth;
+        }
+
+        $data = json_decode((string)$request->get_body(), true);
+        if (!is_array($data)) {
+            return new WP_Error('invalid_json', 'JSON payload required', ['status' => 400]);
+        }
+
+        if (class_exists('MR_Transactions')) {
+            MR_Transactions::create_table();
+        }
+        self::ensure_columns();
+
+        global $wpdb;
+        $table = $wpdb->prefix . 'mr_transactions';
+
+        $ext_inv_id = sanitize_text_field((string)($data['external_invoice_id'] ?? ''));
+        $gw_order_id = sanitize_text_field((string)($data['gateway_order_id'] ?? ''));
+        $gw_pay_id   = sanitize_text_field((string)($data['gateway_payment_id'] ?? ''));
+        if ($ext_inv_id === '' && $gw_order_id === '') {
+            return new WP_Error('missing_reference', 'external_invoice_id or gateway_order_id is required', ['status' => 400]);
+        }
+
+        $internal_txn_id = $ext_inv_id !== ''
+            ? 'AA_' . preg_replace('/[^a-zA-Z0-9_-]/', '', $ext_inv_id)
+            : 'AA_ORD_' . preg_replace('/[^a-zA-Z0-9_-]/', '', $gw_order_id);
+        $internal_txn_id = substr($internal_txn_id, 0, 64);
+
+        // Idempotent lookup by internal_txn_id or non-empty gateway_order_id
+        $existing = null;
+        if ($internal_txn_id !== '') {
+            $existing = $wpdb->get_row($wpdb->prepare(
+                "SELECT * FROM $table WHERE internal_txn_id = %s LIMIT 1",
+                $internal_txn_id
+            ), ARRAY_A);
+        }
+        if (!$existing && $gw_order_id !== '') {
+            $existing = $wpdb->get_row($wpdb->prepare(
+                "SELECT * FROM $table WHERE gateway_order_id = %s AND channel = 'astroallapi' LIMIT 1",
+                $gw_order_id
+            ), ARRAY_A);
+        }
+
+        if ($existing) {
+            if (empty($existing['invoice_number'])) {
+                $existing['invoice_number'] = self::assign_invoice_to_transaction($existing['id']);
+            }
+            return rest_ensure_response([
+                'ok'              => true,
+                'already_existed' => true,
+                'invoice_number'  => $existing['invoice_number'],
+                'internal_txn_id' => $existing['internal_txn_id'],
+                'invoice_url'     => self::get_invoice_url($existing),
+            ]);
+        }
+
+        $inv_num = self::generate_next_invoice_number();
+        $gross   = round(floatval($data['gross_amount'] ?? ($data['net_amount'] ?? 0)), 2);
+        $disc    = round(floatval($data['discount_amount'] ?? 0), 2);
+        $net     = round(floatval($data['net_amount'] ?? $gross), 2);
+
+        $meta = [
+            'source'              => sanitize_text_field((string)($data['source'] ?? 'astroallapi')),
+            'astroallapi_inv_id'  => $ext_inv_id,
+            'provisional_bill_no' => sanitize_text_field((string)($data['provisional_bill_no'] ?? '')),
+            'billing_company'     => sanitize_text_field((string)($data['billing_company'] ?? '')),
+            'billing_gstin'       => sanitize_text_field((string)($data['billing_gstin'] ?? '')),
+            'billing_address'     => sanitize_text_field((string)($data['billing_address'] ?? '')),
+            'billing_city'        => sanitize_text_field((string)($data['billing_city'] ?? '')),
+            'billing_state'       => sanitize_text_field((string)($data['billing_state'] ?? '')),
+            'billing_country'     => sanitize_text_field((string)($data['billing_country'] ?? 'India')),
+            'billing_pincode'     => sanitize_text_field((string)($data['billing_pincode'] ?? '')),
+            'coupon_code'         => sanitize_text_field((string)($data['coupon_code'] ?? '')),
+            'coupon_discount'     => $disc,
+            'credits_added'       => floatval($data['credits_added'] ?? 0),
+            'chat_credits'        => intval($data['chat_credits_added'] ?? 0),
+        ];
+
+        $row = [
+            'internal_txn_id'    => $internal_txn_id,
+            'invoice_number'     => $inv_num,
+            'user_id'            => 0,
+            'customer_name'      => sanitize_text_field((string)($data['customer_name'] ?? 'Developer Account')),
+            'customer_email'     => sanitize_email((string)($data['customer_email'] ?? '')),
+            'customer_phone'     => sanitize_text_field((string)($data['customer_phone'] ?? '')),
+            'channel'            => 'astroallapi',
+            'item_key'           => sanitize_text_field((string)($data['item_key'] ?? 'api_pack')),
+            'item_name'          => sanitize_text_field((string)($data['item_name'] ?? 'AstroAllAPI Credits')),
+            'txn_type'           => 'purchase',
+            'gross_amount'       => $gross,
+            'discount_amount'    => $disc,
+            'net_amount'         => $net,
+            'currency'           => sanitize_text_field((string)($data['currency'] ?? 'INR')),
+            'gateway'            => sanitize_text_field((string)($data['gateway'] ?? 'razorpay')),
+            'gateway_mode'       => sanitize_text_field((string)($data['gateway_mode'] ?? 'live')),
+            'gateway_order_id'   => $gw_order_id,
+            'gateway_payment_id' => $gw_pay_id,
+            'status'             => 'success',
+            'recovery_status'    => 'converted',
+            'metadata'           => wp_json_encode($meta, JSON_UNESCAPED_UNICODE),
+        ];
+
+        $inserted = $wpdb->insert($table, $row);
+        if ($inserted === false) {
+            return new WP_Error('db_insert_failed', 'Failed to persist central transaction: ' . $wpdb->last_error, ['status' => 500]);
+        }
+
+        return rest_ensure_response([
+            'ok'              => true,
+            'already_existed' => false,
+            'invoice_number'  => $inv_num,
+            'internal_txn_id' => $internal_txn_id,
+            'invoice_url'     => self::get_invoice_url($row),
+        ]);
     }
 }
