@@ -27,6 +27,7 @@ class MR_Invoice {
 
         // Public/Protected Invoice View/Download endpoint
         add_action('template_redirect', [__CLASS__, 'handle_invoice_request']);
+        add_action('wp_ajax_mr_view_invoice', [__CLASS__, 'ajax_view_invoice']);
         add_action('wp_ajax_mr_download_invoice', [__CLASS__, 'ajax_download_invoice']);
         add_action('wp_ajax_nopriv_mr_download_invoice', [__CLASS__, 'ajax_download_invoice']);
 
@@ -797,6 +798,39 @@ class MR_Invoice {
         }
 
         // Render HTML invoice
+        echo self::render_invoice_html($txn, false);
+        exit;
+    }
+
+    /**
+     * Admin AJAX handler for viewing retail tax invoices from Transaction Passbook & Coupons Admin
+     * URL: admin-ajax.php?action=mr_view_invoice&txn_id=...
+     */
+    public static function ajax_view_invoice() {
+        if (!current_user_can('manage_options')) {
+            wp_die(__('You do not have permission to view this invoice.', 'merarashifal'), 403);
+        }
+
+        $id = sanitize_text_field($_GET['txn_id'] ?? ($_GET['id'] ?? ''));
+        if (empty($id)) {
+            wp_die(__('Invalid invoice identifier.', 'merarashifal'), 400);
+        }
+
+        global $wpdb;
+        $table = $wpdb->prefix . 'mr_transactions';
+        $txn = $wpdb->get_row($wpdb->prepare(
+            "SELECT * FROM $table WHERE internal_txn_id = %s OR invoice_number = %s OR gateway_order_id = %s LIMIT 1",
+            $id, $id, $id
+        ), ARRAY_A);
+
+        if (!$txn) {
+            wp_die(__('Invoice record not found.', 'merarashifal'), 404);
+        }
+
+        if (empty($txn['invoice_number'])) {
+            $txn['invoice_number'] = self::assign_invoice_to_transaction($txn['id']);
+        }
+
         echo self::render_invoice_html($txn, false);
         exit;
     }
