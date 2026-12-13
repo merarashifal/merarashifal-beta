@@ -975,6 +975,23 @@ function mr_phase1_process_html_output($html) {
     return $html;
 }
 
+// 11. Enrich Yoast Organization Schema sameAs with verified social & authority profiles
+add_filter('wpseo_schema_organization', 'mr_enrich_organization_sameas_schema', 20);
+
+/**
+ * Merges verified brand profile URLs into Yoast SEO's Organization sameAs schema
+ * for Google Knowledge Graph and AI search entity recognition.
+ */
+function mr_enrich_organization_sameas_schema($data) {
+    $extra_profiles = [
+        'https://www.instagram.com/merarashifal/',
+        'https://www.youtube.com/@mera_rashifal',
+    ];
+    $existing = (isset($data['sameAs']) && is_array($data['sameAs'])) ? $data['sameAs'] : [];
+    $data['sameAs'] = array_values(array_unique(array_merge($existing, $extra_profiles)));
+    return $data;
+}
+
 // 5. Production Security Hardening (Disable XML-RPC, WP Version Meta, and Public User Enumeration)
 add_filter('xmlrpc_enabled', '__return_false');
 remove_action('wp_head', 'wp_generator');
