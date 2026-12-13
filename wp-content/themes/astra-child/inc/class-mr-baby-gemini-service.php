@@ -123,23 +123,33 @@ class MR_Baby_Gemini_Service
         $names_table    = $wpdb->prefix . 'baby_names';
         $profiles_table = $wpdb->prefix . 'baby_name_profiles';
 
-        // 1. Resolve or establish record in baby_names table
+        // Never auto-insert into af_baby_name_profiles or af_baby_names on normal page visits/crawls.
+        // Persistence only happens when explicitly triggered ($force_refresh = true) by an admin with auto-gen enabled.
+        $disable_auto   = defined('DISABLE_GEMINI_AUTO_GENERATION') ? DISABLE_GEMINI_AUTO_GENERATION : true;
+        $is_admin_user  = function_exists('current_user_can') && current_user_can('manage_options');
+        $should_persist = ($force_refresh === true && !$disable_auto && !self::is_crawler_or_bot() && $is_admin_user);
+
+        // 1. Resolve record in baby_names table (only insert if explicit persistence is allowed)
         $baby_name_row = $wpdb->get_row($wpdb->prepare(
             "SELECT * FROM {$names_table} WHERE LOWER(name) = LOWER(%s) LIMIT 1",
             $clean_name
         ));
 
         if (!$baby_name_row) {
-            $wpdb->insert($names_table, [
-                'name'                 => $clean_name,
-                'gender'               => $gender,
-                'starting_letter'      => strtoupper(substr($clean_name, 0, 1)),
-                'meaning'              => 'Traditional ' . $religion . ' name',
-                'religion'             => $religion,
-                'score'                => 50,
-                'numerology_processed' => 1
-            ]);
-            $baby_name_id = $wpdb->insert_id;
+            if ($should_persist) {
+                $wpdb->insert($names_table, [
+                    'name'                 => $clean_name,
+                    'gender'               => $gender,
+                    'starting_letter'      => strtoupper(substr($clean_name, 0, 1)),
+                    'meaning'              => 'Traditional ' . $religion . ' name',
+                    'religion'             => $religion,
+                    'score'                => 50,
+                    'numerology_processed' => 1
+                ]);
+                $baby_name_id = $wpdb->insert_id;
+            } else {
+                $baby_name_id = 0;
+            }
         } else {
             $baby_name_id = (int)$baby_name_row->id;
             if (empty($gender) && !empty($baby_name_row->gender)) {
@@ -152,11 +162,16 @@ class MR_Baby_Gemini_Service
 
         // 2. Check Write-Through Cache (baby_name_profiles table)
         if (!$force_refresh) {
-            $cached_profile = $wpdb->get_row($wpdb->prepare(
-                "SELECT id, profile_json FROM {$profiles_table} WHERE baby_name_id = %d OR name_slug = %s LIMIT 1",
-                $baby_name_id,
-                $name_slug
-            ));
+            $cached_profile = $baby_name_id > 0
+                ? $wpdb->get_row($wpdb->prepare(
+                    "SELECT id, profile_json FROM {$profiles_table} WHERE baby_name_id = %d OR name_slug = %s LIMIT 1",
+                    $baby_name_id,
+                    $name_slug
+                ))
+                : $wpdb->get_row($wpdb->prepare(
+                    "SELECT id, profile_json FROM {$profiles_table} WHERE name_slug = %s LIMIT 1",
+                    $name_slug
+                ));
 
             if ($cached_profile && !empty($cached_profile->profile_json)) {
                 $decoded = json_decode($cached_profile->profile_json, true);
@@ -198,14 +213,13 @@ class MR_Baby_Gemini_Service
         $astro_core   = $astro_engine->compute_astro_profile($clean_name, $gender, $religion);
 
         // Guard against search engine crawlers, bots, public traffic, or global pause draining Gemini quotas
-        $disable_auto = defined('DISABLE_GEMINI_AUTO_GENERATION') ? DISABLE_GEMINI_AUTO_GENERATION : true;
-        $is_admin_user = function_exists('current_user_can') && current_user_can('manage_options');
-        if ($disable_auto || self::is_crawler_or_bot() || !$is_admin_user) {
+        if (!$should_persist) {
             $ai_enrichment = $this->get_fallback_ai_data($clean_name, $gender, $religion, $astro_core);
-        } else {
-            // 4. Step 2 (AI Enrichment): Call Gemini API in JSON Mode
-            $ai_enrichment = $this->call_gemini_enrichment($clean_name, $gender, $religion, $astro_core);
+            return $this->build_master_payload($clean_name, $gender, $religion, $astro_core, $ai_enrichment);
         }
+
+        // 4. Step 2 (AI Enrichment): Call Gemini API in JSON Mode
+        $ai_enrichment = $this->call_gemini_enrichment($clean_name, $gender, $religion, $astro_core);
 
         // 5. Merge Deterministic Vedic Core with AI Enrichment
         $master_profile = $this->build_master_payload($clean_name, $gender, $religion, $astro_core, $ai_enrichment);
