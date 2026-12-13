@@ -118,6 +118,22 @@ $candidate_abandoned_bases = [
         if ($wpdb->get_var("SHOW TABLES LIKE '{$queue_tbl}'") === $queue_tbl) {
             $queue_count = (int) $wpdb->get_var("SELECT count(*) FROM `{$queue_tbl}`");
         }
+
+        // Full table breakdown sorted by size DESC
+        $all_tables_stats = $wpdb->get_results($wpdb->prepare(
+            "SELECT TABLE_NAME AS table_name,
+                    TABLE_ROWS AS approx_rows,
+                    ROUND(data_length / 1024 / 1024, 2) AS data_mb,
+                    ROUND(index_length / 1024 / 1024, 2) AS index_mb,
+                    ROUND((data_length + index_length) / 1024 / 1024, 2) AS total_mb,
+                    ENGINE AS engine
+             FROM information_schema.TABLES
+             WHERE table_schema = %s
+             ORDER BY (data_length + index_length) DESC",
+            $db_name
+        ), ARRAY_A);
+
+        $autoload_mb = (float) $wpdb->get_var("SELECT ROUND(SUM(LENGTH(option_value)) / 1024 / 1024, 2) FROM `{$wpdb->options}` WHERE autoload IN ('yes', 'on', 'auto-on', 'auto')");
         ?>
 
         <div class="stat-grid">
@@ -145,6 +161,40 @@ $candidate_abandoned_bases = [
                 <div class="stat-val"><?php echo number_format($queue_count); ?></div>
                 <div class="stat-lbl">Completed Queue Rows</div>
             </div>
+            <div class="stat-card">
+                <div class="stat-val"><?php echo $autoload_mb; ?> MB</div>
+                <div class="stat-lbl">Autoloaded Options</div>
+            </div>
+        </div>
+
+        <h3 style="color: #f59e0b; margin-top: 24px;">📋 All Tables by Size (<?php echo count($all_tables_stats); ?> tables)</h3>
+        <div style="max-height: 450px; overflow-y: auto; border: 1px solid #334155; border-radius: 8px; margin-bottom: 20px;">
+            <table class="summary-tbl" style="margin-top: 0;">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Table Name</th>
+                        <th>Approx Rows</th>
+                        <th>Data (MB)</th>
+                        <th>Index (MB)</th>
+                        <th>Total (MB)</th>
+                        <th>Engine</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($all_tables_stats as $idx => $t): ?>
+                        <tr>
+                            <td><?php echo $idx + 1; ?></td>
+                            <td><code><?php echo esc_html($t['table_name']); ?></code></td>
+                            <td><?php echo number_format((int)$t['approx_rows']); ?></td>
+                            <td><?php echo $t['data_mb']; ?></td>
+                            <td><?php echo $t['index_mb']; ?></td>
+                            <td style="font-weight:700; color:<?php echo ((float)$t['total_mb'] >= 5.0) ? '#f87171' : '#34d399'; ?>;"><?php echo $t['total_mb']; ?> MB</td>
+                            <td><?php echo esc_html($t['engine']); ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
         </div>
 
         <div style="background: #0f172a; border-radius: 8px; padding: 16px; border: 1px solid #334155; margin-top: 15px;">
