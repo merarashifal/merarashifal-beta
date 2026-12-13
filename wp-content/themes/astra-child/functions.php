@@ -968,8 +968,9 @@ function mr_phase1_process_html_output($html) {
         return $tag;
     }, $html);
 
-    // 3. Remove invalid role="listitem" on <article class="elementor-post..."> when not inside role="list"
-    $html = preg_replace('/(<article\b[^>]*class="[^"]*elementor-post[^"]*"[^>]*)\s+role=["\']listitem["\']/i', '$1', $html);
+    // 3. Remove mismatched role="list" / role="listitem" on Elementor post grids (<article> inside <div>)
+    $html = preg_replace('/(<div\b[^>]*class=["\']?[^"\'>]*elementor-posts[^"\'>]*["\']?[^>]*)\s+role=["\']?list["\']?/i', '$1', $html);
+    $html = preg_replace('/(<article\b[^>]*class=["\']?[^"\'>]*elementor-post[^"\'>]*["\']?[^>]*)\s+role=["\']?listitem["\']?/i', '$1', $html);
 
     return $html;
 }
