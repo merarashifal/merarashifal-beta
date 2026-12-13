@@ -537,6 +537,26 @@ function mr_optimize_seo_titles($title) {
         'daily-choghadiya-muhurat' => 'Aaj Ka Choghadiya: Daily Shubh Muhurat - MeraRashifal',
         'year-horoscope' => 'Yearly Horoscope: Accurate Annual Forecast - MeraRashifal',
         'yearly-horoscope-prediction' => 'Yearly Horoscope Predictions (वार्षिक राशिफल) - MeraRashifal',
+        'dosh' => 'Kundali Dosh Check Free | Remedies - MeraRashifal',
+        'exam' => 'Exam Astrology Hub | Study Remedies - MeraRashifal',
+        'about-us' => 'About Us | Vedic Astrology Portal - MeraRashifal',
+        'palm-reading' => 'AI Palm Reading & Hast Rekha Scan | MeraRashifal',
+        'reports' => 'Personalized Vedic Astrology Reports | MeraRashifal',
+        'reports/janam-kundali-master-report' => 'Janam Kundali & 16 Shodashvarga Report | MeraRashifal',
+        'reports/dasha-timing-report' => 'Vedic Dasha Life Timing Report | MeraRashifal',
+        'reports/kundali-dosh-report' => 'Kundali Dosh & Remedial Audit Report | MeraRashifal',
+        'reports/kundali-and-gun-matching-report' => 'Kundali Matching & 36 Gun Milan Report | MeraRashifal',
+        'reports/numerology-report' => 'Master Numerology & Lo Shu Grid Report | MeraRashifal',
+        'reports/monthly-horoscope-report' => 'Monthly Horoscope & Transit Report | MeraRashifal',
+        'reports/palm-reading-report' => 'Hast Rekha & Palmistry Analysis Report | MeraRashifal',
+        'ask-niyati' => 'Ask Niyati | Online Vedic AI Astrologer - MeraRashifal',
+        'baby-names' => 'Baby Names Finder: 10,000+ Vedic Names | MeraRashifal',
+        'vivah-muhurat-2027' => 'विवाह मुहूर्त 2027: शुभ तिथियां व लग्न | MeraRashifal',
+        'griha-pravesh-muhurat-2027' => 'गृह प्रवेश मुहूर्त 2027: शुभ तिथियां | MeraRashifal',
+        'vehicle-property-purchase-muhurat-2027' => 'वाहन व संपत्ति खरीद मुहूर्त 2027 | MeraRashifal',
+        'remedies-astrological-emotional-sociological-solutions' => 'Vedic Astrology Remedies for Love & Career | MeraRashifal',
+        'muhurat-dates' => 'Shubh Muhurat Dates 2026-2027 (शुभ मुहूर्त) | MeraRashifal',
+        'talk-to-astrologer' => 'Talk to Vedic Astrologers Online | MeraRashifal',
         'cookie-policy' => 'Cookie Policy | MeraRashifal',
         'refund-policy' => 'Cancellation & Refund Policy | MeraRashifal',
         'terms-and-conditions' => 'Terms & Conditions | MeraRashifal',
@@ -557,8 +577,33 @@ function mr_optimize_seo_descriptions($desc) {
     if (is_admin()) return $desc;
 
     $path = trim(parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?: '', '/');
+    $dt = new DateTime('now', new DateTimeZone('Asia/Kolkata'));
+    $today_en = $dt->format('d M Y');
+
+    if (is_front_page()) {
+        return "MeraRashifal: Today's Aaj Ka Rashifal ({$today_en}), Drik Ganita Panchang, Shubh Muhurat, Kundali Matching & Vedic Dosh tools.";
+    }
 
     $desc_map = [
+        'horoscope' => "Check Aaj Ka Rashifal ({$today_en}) for all 12 zodiac signs. Accurate daily horoscope predictions, lucky colors & Vedic insights.",
+        'daily-choghadiya-muhurat' => "Check today's Choghadiya Muhurat ({$today_en}). Exact day & night Shubh, Labh, Amrit & Rahu Kaal timings in IST.",
+        'dosh' => 'Check Kundali Dosh online free at MeraRashifal. Get instant analysis for Mangal Dosh, Kaal Sarp, Pitra Dosh & effective Vedic remedies.',
+        'compatibility-check' => 'Check your Sun Sign and Kundali compatibility in love, friendship & marriage. Free Vedic matchmaking insights on MeraRashifal.',
+        'exam' => 'Empower exam preparation with Vedic astrology guidance. Explore zodiac study strategies, focus tips & remedies on MeraRashifal.',
+        'reports' => 'Explore publication-grade Vedic astrology reports with Swiss Ephemeris accuracy: Janam Kundali, Yearly Horoscope, Dasha & Palmistry.',
+        'reports/janam-kundali-master-report' => '26-page Janam Kundali report decoding all 16 Shodashvarga charts, Shadbala strength, Raj Yogas, Dosha audits & karmic insights.',
+        'reports/dasha-timing-report' => '26-page life timing report decoding your Vimshottari Mahadasha, Antardasha & Pratyantardasha cycles for career, marriage & wealth.',
+        'reports/kundali-dosh-report' => '20-page Vedic dosha audit covering Manglik, Kaal Sarp, Pitra Rin & Shani Sade Sati with Shastric Upayas and gemstone guidance.',
+        'reports/kundali-and-gun-matching-report' => '24-page marriage audit: 36 Ashtakoot Gun Milan, Manglik balance, Bhakoot & Nadi dosha check, compatibility & remedial solutions.',
+        'reports/numerology-report' => '22-page Sankhya Shastra report covering Lo Shu 3x3 grid, Life Path, Destiny & Soul Urge numbers, name alignment & 90-day roadmap.',
+        'reports/monthly-horoscope-report' => '13-page monthly Vedic forecast tracking planetary transits through your natal Bhavas, auspicious dates & monthly remedies.',
+        'reports/palm-reading-report' => '26-page Palmistry report with hand topography maps, Mount potency metrics, career velocity insights & authentic Vedic Upay.',
+        'ask-niyati' => 'Consult Niyati, your 24/7 Vedic AI Astrologer. Get instant Kundli analysis, career predictions, marriage matching & satvik remedies.',
+        'pricing' => 'Transparent pricing for MeraRashifal Vedic astrology reports from ₹99, bundle packs from ₹192 & Niyati AI chat tokens from ₹40.',
+        'vivah-muhurat-2027' => 'Vivah Muhurat 2027: वर्ष 2027 में शादी-विवाह के सभी शुभ मुहूर्त, सावे, लग्न, तिथियां एवं नक्षत्र जानें — Drik Ganita पंचांग अनुसार।',
+        'griha-pravesh-muhurat-2027' => 'Griha Pravesh Muhurat 2027: वर्ष 2027 में नए घर या फ्लैट में गृह प्रवेश के शुभ मुहूर्त, नक्षत्र, तिथियां एवं पूजा विधि जानें।',
+        'vehicle-property-purchase-muhurat-2027' => 'Vehicle & Property Muhurat 2027: नई कार, बाइक, जमीन, मकान व फ्लैट खरीदने के 2027 के सबसे शुभ मुहूर्त, राहुकाल एवं नक्षत्र।',
+        'talk-to-astrologer' => 'Consult verified Vedic astrologers online at MeraRashifal. Get personalized Kundli, career, marriage & Dasha guidance anytime.',
         'cookie-policy' => 'Learn how MeraRashifal uses cookies and similar technologies to enhance your browsing experience, analyze site traffic, and personalize astrology services.',
         'refund-policy' => 'Review the official cancellation and refund policy for personalized horoscope dossiers, astrology reports, and digital consultations on MeraRashifal.',
         'terms-and-conditions' => 'Read the terms and conditions governing the use of MeraRashifal.com services, astrological consultations, horoscope reports, and online tools.',
@@ -635,8 +680,8 @@ function mr_normalize_page_headings($content) {
         $content = preg_replace('/<h1\b([^>]*)>(\s*समस्त\s+जीवन\s+समस्याओं\s+के\s+अचूक\s+समाधान\s*)<\/h1>/iu', '<h2$1>$2</h2>', $content);
     }
 
-    // On policy pages with duplicate H1s, convert second H1 to H2
-    if ($path === 'refund-policy' || $path === 'cookie-policy') {
+    // On pages with duplicate H1s, keep only the first H1 and convert subsequent H1s to H2
+    if (in_array($path, ['refund-policy', 'cookie-policy', 'talk-to-astrologer', 'remedies-astrological-emotional-sociological-solutions'], true)) {
         $count = 0;
         $content = preg_replace_callback('/<h1\b([^>]*)>(.*?)<\/h1>/is', function($m) use (&$count) {
             $count++;
@@ -645,6 +690,16 @@ function mr_normalize_page_headings($content) {
             }
             return $m[0];
         }, $content);
+    }
+
+    // On legal pages missing an H1, promote the first H2 (or prepend a clean H1)
+    if (in_array($path, ['privacy-policy', 'terms-and-conditions'], true) && stripos($content, '<h1') === false) {
+        if (preg_match('/<h2\b([^>]*)>(.*?)<\/h2>/is', $content)) {
+            $content = preg_replace('/<h2\b([^>]*)>(.*?)<\/h2>/is', '<h1$1>$2</h1>', $content, 1);
+        } else {
+            $h1_title = ($path === 'privacy-policy') ? 'Privacy Policy' : 'Terms & Conditions';
+            $content = '<h1>' . esc_html($h1_title) . '</h1>' . $content;
+        }
     }
 
     return $content;
