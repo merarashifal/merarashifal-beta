@@ -820,32 +820,32 @@ function mr_get_contextual_og_image() {
 
     // 1. Homepage
     if (is_front_page()) {
-        return $theme_og_base . 'og-default-main.jpg';
+        return $theme_og_base . 'og-default-main.jpg?v=2';
     }
 
     // 2. Horoscope / Sun Sign pages (/horoscope/, /aaj-ka-rashifal/, /zodiac/)
     if (strpos($uri, '/horoscope') !== false || strpos($uri, '/rashifal') !== false) {
-        return $theme_og_base . 'og-horoscope-main.jpg';
+        return $theme_og_base . 'og-horoscope-main.jpg?v=2';
     }
 
     // 3. Panchang & Muhurat pages (/panchang/, /choghadiya/, /tithi/, /rahukaal/, /muhurat/)
     if (strpos($uri, '/panchang') !== false || strpos($uri, '/choghadiya') !== false || strpos($uri, '/muhurat') !== false || strpos($uri, '/tithi') !== false || strpos($uri, '/rahukaal') !== false) {
-        return $theme_og_base . 'og-panchang-main.jpg';
+        return $theme_og_base . 'og-panchang-main.jpg?v=2';
     }
 
     // 4. Kundali, Gun Milan, Dasha & Dosh pages (/kundli/, /dasha/, /dosh/, /matching/)
     if (strpos($uri, '/kundli') !== false || strpos($uri, '/dasha') !== false || strpos($uri, '/dosh') !== false || strpos($uri, '/matching') !== false) {
-        return $theme_og_base . 'og-kundli-dasha.jpg';
+        return $theme_og_base . 'og-kundli-dasha.jpg?v=2';
     }
 
     // 5. Baby Names (/baby-names/)
     if (strpos($uri, '/baby-names') !== false) {
-        return $theme_og_base . 'og-baby-names.jpg';
+        return $theme_og_base . 'og-baby-names.jpg?v=2';
     }
 
     // 6. Reports Store / Pricing (/reports/, /pricing/, /horoscope-report/)
     if (strpos($uri, '/reports') !== false || strpos($uri, '/pricing') !== false || strpos($uri, '/horoscope-report') !== false) {
-        return $theme_og_base . 'og-reports-store.jpg';
+        return $theme_og_base . 'og-reports-store.jpg?v=2';
     }
 
     // 7. Single Post: Use featured image ONLY if it is a valid JPEG/PNG
@@ -860,7 +860,7 @@ function mr_get_contextual_og_image() {
     }
 
     // 8. Global Fallback
-    return $theme_og_base . 'og-default-main.jpg';
+    return $theme_og_base . 'og-default-main.jpg?v=2';
 }
 
 // Override Yoast Open Graph Image with contextual 1.91:1 JPEG
@@ -886,11 +886,12 @@ add_filter('wpseo_locale', function() {
     return 'hi_IN';
 }, 9999);
 
-// Ensure og:image:secure_url is present right inside the top Yoast <head> block (first 2 KB)
-add_action('wpseo_head', function() {
+// Ensure og:image:secure_url is present in the first 1 KB of <head> for WhatsApp mobile
+add_action('wp_head', function() {
+    if (is_admin()) return;
     $og_img = mr_get_contextual_og_image();
     echo '<meta property="og:image:secure_url" content="' . esc_url($og_img) . '" />' . "\n";
-}, 25);
+}, 2);
 
 /**
  * Safari & Mobile WebKit Navigation Helper:
