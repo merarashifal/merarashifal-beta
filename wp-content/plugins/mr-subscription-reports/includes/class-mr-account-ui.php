@@ -704,6 +704,15 @@ class MR_Account_UI {
     public static function prevent_wp_login_display() {
         // 1. Allow Nextend Social Login OAuth callback & handshake
         if (!empty($_REQUEST['loginSocial']) || (isset($_GET['interim_login']) && $_GET['interim_login'] === 'nsl')) {
+            if (!empty($_GET['redirect']) && !headers_sent()) {
+                $nsl_ret = esc_url_raw(wp_unslash($_GET['redirect']));
+                if (strpos($nsl_ret, '%') !== false) {
+                    $nsl_ret = rawurldecode($nsl_ret);
+                }
+                if (!empty($nsl_ret) && stripos($nsl_ret, 'wp-login') === false && stripos($nsl_ret, 'wp-admin') === false) {
+                    setcookie('mr_login_return_url', $nsl_ret, time() + 1800, '/', '', is_ssl(), false);
+                }
+            }
             return;
         }
 

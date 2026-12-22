@@ -540,6 +540,7 @@ function mr_render_horoscope_campaign_gate() {
                         '&fp=' + encodeURIComponent(payload.pob);
 
                     document.cookie = 'mr_login_return_url=' + encodeURIComponent(returnUrl) + '; path=/; max-age=1800; SameSite=Lax';
+                    document.cookie = 'mr_free_2027_data=' + encodeURIComponent(JSON.stringify(payload)) + '; path=/; max-age=1800; SameSite=Lax';
                     submitBtn.prop('disabled', true).css('opacity', '0.7').text('Redirecting to Login...');
 
                     var sep = (loginPageUrl.indexOf('?') === -1) ? '?' : '&';
@@ -582,9 +583,23 @@ function mr_render_horoscope_campaign_gate() {
                     }
                 }
 
+                // Fallback 2: Cookie (survives redirects in same browser even if query string stripped)
+                if (!pending) {
+                    try {
+                        var cm = document.cookie.match(/(?:^|;\s*)mr_free_2027_data=([^;]+)/);
+                        if (cm && cm[1]) {
+                            var cp = JSON.parse(decodeURIComponent(cm[1]));
+                            if (cp && cp.person_name && cp.dob && cp.tob && cp.pob) {
+                                pending = cp;
+                            }
+                        }
+                    } catch (err) {}
+                }
+
                 try {
                     localStorage.removeItem(storageKey);
                     sessionStorage.removeItem(storageKey);
+                    document.cookie = 'mr_free_2027_data=; path=/; max-age=0; SameSite=Lax';
                 } catch (err) {}
 
                 if (pending && pending.person_name && pending.dob && pending.tob && pending.pob) {
