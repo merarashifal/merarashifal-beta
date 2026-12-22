@@ -375,6 +375,18 @@ $authorized = $is_admin || $token_valid;
                     echo "<div class='log-success'><strong>[SNIPPET 70]:</strong> Upgraded Dasha Calculator Engine (Antardasha Matrix, Mahadasha Full, Predictions, and Sade Sati Table).</div>\n";
                 }
             }
+
+            // Snippet 86: 2027 Horoscope Campaign Gate ([horoscope_2027_gate])
+            $snip86_file = __DIR__ . '/snippet_86_new.php';
+            if (file_exists($snip86_file)) {
+                $snip86_code = file_get_contents($snip86_file);
+                $snip86_code = preg_replace('/^<\?php\s*/', '', $snip86_code);
+                $snip86_code = preg_replace('/\?>\s*$/', '', $snip86_code);
+                $res86 = $wpdb->update($snippets_table, ['code' => $snip86_code, 'active' => 1], ['id' => 86]);
+                if ($res86 !== false) {
+                    echo "<div class='log-success'><strong>[SNIPPET 86]:</strong> Upgraded 2027 Horoscope Campaign Gate (Form-First -> Login Redirect -> Auto-Generate).</div>\n";
+                }
+            }
         }
 
         $sync_mode = isset($_GET['target']) ? sanitize_text_field($_GET['target']) : 'all';
@@ -387,6 +399,7 @@ $authorized = $is_admin || $token_valid;
                 'snippet_64_new.php',
                 'snippet_70_new.php',
                 'snippet_73_new.php',
+                'snippet_86_new.php',
                 'purge-cache.php',
                 'deploy-database-cleanup.php',
             ];
@@ -416,6 +429,7 @@ $authorized = $is_admin || $token_valid;
                 'snippet_63_new.php',
                 'snippet_64_new.php',
                 'snippet_73_new.php',
+                'snippet_86_new.php',
                 'migrations/001_upgrade_zodiac_compatibility.sql',
                 'migrations/002_upgrade_af_remedies.sql',
                 'output/populate_zodiac_compatibility.sql',

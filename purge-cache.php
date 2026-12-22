@@ -81,6 +81,20 @@ if (file_exists($wp_load)) {
                 echo "Snippet 70: DB already in sync\n";
             }
         }
+
+        // 6c. Keep Snippet 86 (2027 Horoscope Campaign Gate) in sync with snippet_86_new.php in this site's DB
+        $s86_file = __DIR__ . '/snippet_86_new.php';
+        if (file_exists($s86_file) && $wpdb->get_var("SHOW TABLES LIKE '{$t_snippets}'") === $t_snippets) {
+            $s86_code = preg_replace('/^<\?php\s*/', '', file_get_contents($s86_file));
+            $s86_code = preg_replace('/\?>\s*$/', '', $s86_code);
+            $cur_code86 = $wpdb->get_var("SELECT code FROM {$t_snippets} WHERE id = 86");
+            if ($cur_code86 !== null && $cur_code86 !== $s86_code) {
+                $wpdb->update($t_snippets, ['code' => $s86_code, 'active' => 1], ['id' => 86]);
+                echo "Snippet 86: synced production DB from snippet_86_new.php\n";
+            } else {
+                echo "Snippet 86: DB already in sync\n";
+            }
+        }
     }
 
     // 7. Ensure Niyati floating chat widget is enabled and model is gemini-3.1-flash-lite in database
