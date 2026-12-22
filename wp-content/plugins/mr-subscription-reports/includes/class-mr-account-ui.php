@@ -484,7 +484,7 @@ class MR_Account_UI {
         }
         return add_query_arg([
             'loginSocial' => 'google',
-            'redirect'    => $target
+            'redirect'    => rawurlencode($target)
         ], $login_base);
     }
 
@@ -515,7 +515,7 @@ class MR_Account_UI {
         }
         return add_query_arg([
             'loginSocial' => 'google',
-            'redirect'    => $target
+            'redirect'    => rawurlencode($target)
         ], $login_base);
     }
 
