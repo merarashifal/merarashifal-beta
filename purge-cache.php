@@ -35,20 +35,27 @@ if (file_exists($wp_load)) {
         }
         if (method_exists($sc, 'post_purge_cache')) {
             $sc->post_purge_cache(7313);
-            echo "WPStackCache: post_purge_cache(7313) SUCCESS\n";
+            $sc->post_purge_cache(7214);
+            $sc->post_purge_cache(7235);
+            echo "WPStackCache: post_purge_cache(7313, 7214, 7235) SUCCESS\n";
         }
         if (method_exists($sc, 'purge')) {
             $sc->purge('https://merarashifal.com/');
             $sc->purge('https://merarashifal.com/pricing/');
             $sc->purge('https://merarashifal.com/pricing');
-            echo "WPStackCache: purge(/ and /pricing/) SUCCESS\n";
+            $sc->purge('https://merarashifal.com/year-horoscope/');
+            $sc->purge('https://merarashifal.com/year-horoscope');
+            $sc->purge('https://merarashifal.com/my-account/');
+            echo "WPStackCache: purge(/, /pricing/, /year-horoscope/, /my-account/) SUCCESS\n";
         }
     }
 
     // 5. Clean post cache in WP
     if (function_exists('clean_post_cache')) {
         clean_post_cache(7313);
-        echo "WP clean_post_cache(7313): SUCCESS\n";
+        clean_post_cache(7214);
+        clean_post_cache(7235);
+        echo "WP clean_post_cache(7313, 7214, 7235): SUCCESS\n";
     }
 
     // 6. Security: Wipe legacy plain-text API keys from wp_options
