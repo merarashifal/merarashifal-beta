@@ -2183,7 +2183,7 @@ class MR_Account_UI {
 
                             <!-- In-App Browser Notice (Shown via JS for Instagram/FB WebViews) -->
                             <div id="mr-inapp-browser-notice" style="display:none; background:#FFFBEB; border:1px solid #FCD34D; color:#92400E; border-radius:10px; padding:10px 13px; margin-bottom:14px; font-size:12.5px; line-height:1.45; text-align:left;">
-                                <strong>Using Instagram&rsquo;s in-app browser?</strong> Google Sign-In may be blocked here. Use <strong>Email Verification Code</strong> below for instant login.
+                                <strong>Using Instagram&rsquo;s built-in browser?</strong> Google blocks Sign-In inside in-app browsers. <span id="mr-inapp-browser-hint">Tap <strong>⋮ / ⋯</strong> at the top right and select <strong>Open in Browser</strong> (Chrome / Safari) to sign in with Google.</span>
                             </div>
 
                             <!-- One Click Google Sign In Button -->
@@ -2216,34 +2216,6 @@ class MR_Account_UI {
                                     <svg viewBox="0 0 20 20" fill="currentColor" width="15" height="15"><path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd"/></svg>
                                     <span>Please check the box above to accept the Terms &amp; Conditions and Privacy Policy.</span>
                                 </div>
-                            </div>
-
-                            <!-- Passwordless Email OTP Login (Works seamlessly in Instagram/FB in-app browsers) -->
-                            <div id="mr-email-otp-box" style="margin-top:16px; padding-top:16px; border-top:1px solid #F1E8D8; text-align:left;">
-                                <div style="font-size:12px; font-weight:700; color:#7A1F3D; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:8px; text-align:center;">
-                                    Or Sign In with Email Code (No Password)
-                                </div>
-                                <input type="hidden" id="mr_otp_nonce" value="<?php echo esc_attr(wp_create_nonce('mr_email_otp_nonce')); ?>" />
-                                <input type="hidden" id="mr_otp_redirect_to" value="<?php echo esc_attr($redirect_to); ?>" />
-                                <div id="mr-otp-step-email" style="display:flex; gap:8px; flex-wrap:wrap;">
-                                    <input type="email" id="mr_otp_email" placeholder="Enter your email address" autocomplete="email" style="flex:1; min-width:180px; padding:10px 12px; border:1px solid #CBD5E1; border-radius:8px; font-size:13.5px; background:#fff;" />
-                                    <button type="button" id="mr-btn-send-otp" style="background:#7A1F3D; color:#fff; border:none; border-radius:8px; padding:10px 16px; font-size:13px; font-weight:700; cursor:pointer; white-space:nowrap;">
-                                        Send Code
-                                    </button>
-                                </div>
-                                <div id="mr-otp-step-verify" style="display:none; margin-top:10px;">
-                                    <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                                        <input type="text" id="mr_otp_code" maxlength="6" inputmode="numeric" placeholder="Enter 6-digit code" style="flex:1; min-width:140px; padding:10px 12px; border:1px solid #CBD5E1; border-radius:8px; font-size:14px; letter-spacing:3px; font-weight:700; text-align:center; background:#fff;" />
-                                        <button type="button" id="mr-btn-verify-otp" style="background:#16A34A; color:#fff; border:none; border-radius:8px; padding:10px 18px; font-size:13px; font-weight:700; cursor:pointer; white-space:nowrap;">
-                                            Verify &amp; Login &rarr;
-                                        </button>
-                                    </div>
-                                    <div style="margin-top:6px; font-size:11.5px; color:#64748B; display:flex; justify-content:space-between;">
-                                        <span>Check your inbox or spam folder.</span>
-                                        <a href="#" id="mr-btn-resend-otp" style="color:#7A1F3D; font-weight:600; text-decoration:underline;">Resend Code</a>
-                                    </div>
-                                </div>
-                                <div id="mr-otp-status" style="display:none; margin-top:8px; padding:8px 10px; border-radius:7px; font-size:12px;"></div>
                             </div>
 
                             <!-- Trust Assurance Row with Clean SVGs (No Cartoon Emojis) -->

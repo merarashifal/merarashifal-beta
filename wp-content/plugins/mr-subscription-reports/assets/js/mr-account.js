@@ -745,108 +745,34 @@
         });
 
         // -------------------------------------------------------------
-        // 6b. In-App Browser Detection & Passwordless Email OTP Login
+        // 6b. In-App Browser Breakout for Google Sign-In (Instagram/FB WebView)
         // -------------------------------------------------------------
-        var otpAjaxUrl = (window.mr_account_vars && window.mr_account_vars.ajax_url) ? window.mr_account_vars.ajax_url : '/wp-admin/admin-ajax.php';
         var ua = navigator.userAgent || '';
-        if (/Instagram|FBAN|FBAV|FB_IAB|WhatsApp|Snapchat|Line\//i.test(ua)) {
+        var isInAppWebView = /Instagram|FBAN|FBAV|FB_IAB|WhatsApp|Snapchat|Line\//i.test(ua);
+        var isAndroid = /Android/i.test(ua);
+
+        if (isInAppWebView) {
+            if (isAndroid) {
+                $('#mr-inapp-browser-hint').html('Check the box below and tap <strong>Continue with Google</strong> to open Google Sign-In in Chrome.');
+            }
             $('#mr-inapp-browser-notice').show();
-        }
 
-        function showOtpStatus(msg, isError) {
-            var $st = $('#mr-otp-status');
-            $st.css({
-                background: isError ? '#FEF2F2' : '#ECFDF5',
-                border: isError ? '1px solid #FECACA' : '1px solid #A7F3D0',
-                color: isError ? '#B91C1C' : '#065F46'
-            }).text(msg).slideDown(150);
-        }
-
-        function requireTermsForOtp() {
-            if ($termsCheckbox.length && !$termsCheckbox.is(':checked')) {
-                $warningMsg.slideDown(180);
-                $termsWrapper.addClass('mr-terms-error-shake');
-                setTimeout(function() { $termsWrapper.removeClass('mr-terms-error-shake'); }, 500);
-                $termsCheckbox.focus();
-                return false;
-            }
-            return true;
-        }
-
-        function sendEmailOtp($btn) {
-            if (!requireTermsForOtp()) return;
-            var email = $.trim($('#mr_otp_email').val());
-            if (!email || email.indexOf('@') === -1) {
-                showOtpStatus('Please enter a valid email address.', true);
-                $('#mr_otp_email').focus();
-                return;
-            }
-            var origText = $btn.text();
-            $btn.prop('disabled', true).text('Sending...');
-            $('#mr-otp-status').hide();
-
-            $.post(otpAjaxUrl, {
-                action: 'mr_send_email_otp',
-                nonce: $('#mr_otp_nonce').val(),
-                email: email
-            }, function(res) {
-                $btn.prop('disabled', false).text(origText);
-                if (res && res.success) {
-                    showOtpStatus(res.data.message || 'Verification code sent!', false);
-                    $('#mr-otp-step-verify').slideDown(180);
-                    $('#mr_otp_code').focus();
-                } else {
-                    showOtpStatus((res && res.data && res.data.message) ? res.data.message : 'Failed to send code.', true);
+            // On Android Instagram WebView, clicking Continue with Google opens Chrome directly via intent://
+            $googleBtn.on('click', function(e) {
+                if (!$termsCheckbox.is(':checked')) {
+                    return; // handled by terms check above
                 }
-            }, 'json').fail(function() {
-                $btn.prop('disabled', false).text(origText);
-                showOtpStatus('Network error. Please try again.', true);
+                if (isAndroid) {
+                    e.preventDefault();
+                    var href = $(this).attr('href');
+                    if (href) {
+                        var absUrl = href.indexOf('http') === 0 ? href : (window.location.origin + (href.charAt(0) === '/' ? '' : '/') + href);
+                        var stripped = absUrl.replace(/^https?:\/\//i, '');
+                        window.location.href = 'intent://' + stripped + '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(absUrl) + ';end';
+                    }
+                }
             });
         }
-
-        $('#mr-btn-send-otp').on('click', function(e) {
-            e.preventDefault();
-            sendEmailOtp($(this));
-        });
-
-        $('#mr-btn-resend-otp').on('click', function(e) {
-            e.preventDefault();
-            sendEmailOtp($('#mr-btn-send-otp'));
-        });
-
-        $('#mr-btn-verify-otp').on('click', function(e) {
-            e.preventDefault();
-            if (!requireTermsForOtp()) return;
-            var email = $.trim($('#mr_otp_email').val());
-            var otp   = $.trim($('#mr_otp_code').val()).replace(/\D/g, '');
-            if (otp.length !== 6) {
-                showOtpStatus('Please enter the 6-digit code from your email.', true);
-                $('#mr_otp_code').focus();
-                return;
-            }
-            var $btn = $(this);
-            $btn.prop('disabled', true).text('Verifying...');
-            $('#mr-otp-status').hide();
-
-            $.post(otpAjaxUrl, {
-                action: 'mr_verify_email_otp',
-                nonce: $('#mr_otp_nonce').val(),
-                email: email,
-                otp: otp,
-                redirect_to: $('#mr_otp_redirect_to').val() || ''
-            }, function(res) {
-                if (res && res.success) {
-                    showOtpStatus(res.data.message || 'Signed in! Redirecting...', false);
-                    window.location.href = (res.data && res.data.redirect_url) ? res.data.redirect_url : window.location.href;
-                } else {
-                    $btn.prop('disabled', false).html('Verify &amp; Login &rarr;');
-                    showOtpStatus((res && res.data && res.data.message) ? res.data.message : 'Invalid code. Please try again.', true);
-                }
-            }, 'json').fail(function() {
-                $btn.prop('disabled', false).html('Verify &amp; Login &rarr;');
-                showOtpStatus('Network error while verifying code. Please try again.', true);
-            });
-        });
 
         // -------------------------------------------------------------
         // 7. Interactive Showcase Actions: Niyati Chat & Scroll to Sign In

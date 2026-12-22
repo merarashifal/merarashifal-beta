@@ -531,10 +531,13 @@ function mr_render_horoscope_campaign_gate() {
                         sessionStorage.setItem(storageKey, JSON.stringify(payload));
                     } catch (err) {}
 
-                    var returnUrl = window.location.href.split('#')[0];
-                    if (returnUrl.indexOf('auto_claim=1') === -1) {
-                        returnUrl += (returnUrl.indexOf('?') === -1 ? '?' : '&') + 'auto_claim=1';
-                    }
+                    var baseRet = window.location.href.split('#')[0].split('?')[0];
+                    var returnUrl = baseRet + '?auto_claim=1' +
+                        '&fn=' + encodeURIComponent(payload.person_name) +
+                        '&fg=' + encodeURIComponent(payload.gender) +
+                        '&fd=' + encodeURIComponent(payload.dob) +
+                        '&ft=' + encodeURIComponent(payload.tob) +
+                        '&fp=' + encodeURIComponent(payload.pob);
 
                     document.cookie = 'mr_login_return_url=' + encodeURIComponent(returnUrl) + '; path=/; max-age=1800; SameSite=Lax';
                     submitBtn.prop('disabled', true).css('opacity', '0.7').text('Redirecting to Login...');
@@ -548,8 +551,9 @@ function mr_render_horoscope_campaign_gate() {
                 generateReportNow(payload);
             });
 
-            // Auto-resume generation if user just returned from login with saved form details
+            // Auto-resume generation if user just returned from login with saved form details (storage or URL params)
             if (isLoggedIn) {
+                var pending = null;
                 var pendingRaw = null;
                 try {
                     pendingRaw = localStorage.getItem(storageKey) || sessionStorage.getItem(storageKey);
@@ -557,32 +561,44 @@ function mr_render_horoscope_campaign_gate() {
 
                 if (pendingRaw) {
                     try {
-                        var pending = JSON.parse(pendingRaw);
-                        var isFresh = pending && pending.saved_at && ((Date.now() - pending.saved_at) < 3600000);
-                        if (isFresh && pending.person_name && pending.dob && pending.tob && pending.pob) {
-                            $('#mr_free_name').val(pending.person_name);
-                            $('#mr_free_gender').val(pending.gender || 'Male');
-                            $('#mr_free_dob').val(pending.dob);
-                            $('#mr_free_tob').val(pending.tob);
-                            $('#mr_free_pob').val(pending.pob);
-
-                            localStorage.removeItem(storageKey);
-                            sessionStorage.removeItem(storageKey);
-
-                            // Clean auto_claim param from address bar without reload
-                            if (window.history && window.history.replaceState && window.location.search.indexOf('auto_claim=1') !== -1) {
-                                var cleanUrl = window.location.href.replace(/([?&])auto_claim=1(&|$)/, function(m, p1, p2) {
-                                    return p2 ? p1 : '';
-                                }).replace(/[?&]$/, '');
-                                window.history.replaceState({}, document.title, cleanUrl);
-                            }
-
-                            generateReportNow(pending);
-                        } else {
-                            localStorage.removeItem(storageKey);
-                            sessionStorage.removeItem(storageKey);
+                        var parsed = JSON.parse(pendingRaw);
+                        if (parsed && parsed.saved_at && ((Date.now() - parsed.saved_at) < 3600000)) {
+                            pending = parsed;
                         }
                     } catch (err) {}
+                }
+
+                // Fallback to URL query params (for Instagram WebView -> Chrome handoff)
+                if (!pending && window.URLSearchParams) {
+                    var qs = new URLSearchParams(window.location.search);
+                    if (qs.get('auto_claim') === '1' && qs.get('fn') && qs.get('fd') && qs.get('ft') && qs.get('fp')) {
+                        pending = {
+                            person_name: qs.get('fn'),
+                            gender: qs.get('fg') || 'Male',
+                            dob: qs.get('fd'),
+                            tob: qs.get('ft'),
+                            pob: qs.get('fp')
+                        };
+                    }
+                }
+
+                try {
+                    localStorage.removeItem(storageKey);
+                    sessionStorage.removeItem(storageKey);
+                } catch (err) {}
+
+                if (pending && pending.person_name && pending.dob && pending.tob && pending.pob) {
+                    $('#mr_free_name').val(pending.person_name);
+                    $('#mr_free_gender').val(pending.gender || 'Male');
+                    $('#mr_free_dob').val(pending.dob);
+                    $('#mr_free_tob').val(pending.tob);
+                    $('#mr_free_pob').val(pending.pob);
+
+                    if (window.history && window.history.replaceState && window.location.search.indexOf('auto_claim=1') !== -1) {
+                        window.history.replaceState({}, document.title, window.location.pathname);
+                    }
+
+                    generateReportNow(pending);
                 }
             }
         });
