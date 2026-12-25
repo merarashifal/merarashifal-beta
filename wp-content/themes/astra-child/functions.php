@@ -90,8 +90,10 @@ add_action('wp_head', function() {
     ?>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://www.googletagmanager.com" crossorigin>
+    <link rel="preconnect" href="https://stats.g.doubleclick.net" crossorigin>
+    <link rel="preload" as="script" href="https://www.googletagmanager.com/gtag/js?id=GT-MQ7QJH8J">
     <link rel="dns-prefetch" href="https://pagead2.googlesyndication.com">
-    <link rel="dns-prefetch" href="https://www.googletagmanager.com">
     <?php
 }, 1);
 
@@ -128,6 +130,8 @@ add_filter('script_loader_tag', function($tag, $handle, $src) {
         'google-maps-places',
         'global-city-autocomplete',
         'razorpay-checkout',
+        'razorpay-checkout-js',
+        'astroallapi-chat-sdk',
         'sbi_scripts',
         'sbi-scripts',
         'niyati-chat-js'
@@ -173,10 +177,12 @@ add_filter('style_loader_tag', function($html, $handle, $href, $media) {
     return $html;
 }, 20, 4);
 
-// 4. Dequeue Unused Styles & Duplicate Font Awesome on Front Page (Reduces CSS from 45 to ~25)
+// 4. Dequeue Unused Styles & Duplicate Font Awesome on Front Page and Baby Names Landing Pages
 add_action('wp_enqueue_scripts', function() {
-    if (is_front_page()) {
-        // Dequeue Instagram Feed styles (not visible above the fold on homepage)
+    $req_uri = $_SERVER['REQUEST_URI'] ?? '';
+    $is_baby_names = (strpos($req_uri, '/baby-names') !== false);
+    if (is_front_page() || $is_baby_names) {
+        // Dequeue Instagram Feed styles (not visible above the fold)
         wp_dequeue_style('sbi_styles');
         wp_dequeue_style('sbi-tokens-local');
         wp_dequeue_style('sb-elementor-shared-style');
@@ -186,8 +192,9 @@ add_action('wp_enqueue_scripts', function() {
         wp_dequeue_style('font-awesome-wpbm');
         // Dequeue unused Elementor Pro blockquote widget CSS
         wp_dequeue_style('hfe-widget-blockquote');
-        // Dequeue Razorpay on homepage where no direct checkout occurs (saves 212 KB JS)
+        // Dequeue Razorpay where no direct checkout occurs (saves 212 KB JS + checkout/public call)
         wp_dequeue_script('razorpay-checkout');
+        wp_dequeue_script('razorpay-checkout-js');
         wp_dequeue_script('mr-razorpay-checkout');
     }
 }, 9999);
@@ -1013,11 +1020,21 @@ function mr_phase1_critical_cls_and_a11y_css() {
     if (is_admin()) return;
     ?>
     <style id="mr-phase1-critical-css">
+        #mr-global-loader { display: none !important; visibility: hidden !important; opacity: 0 !important; pointer-events: none !important; }
         header#masthead, header.hfe-site-header { min-height: 76px; }
         .hfe-retina-img { aspect-ratio: 539 / 252; height: auto !important; }
         img.emoji, img.wp-smiley { width: 1em !important; height: 1em !important; }
         header .elementor-nav-menu--main ul.sub-menu { display: none; }
         .af-super-grid { contain: layout style; }
+        /* Put interactive Baby Names Finder above the 3-paragraph SEO intro on mobile/desktop */
+        .page-id-3600 .elementor-element-21e3040 { display: flex; flex-direction: column; }
+        .page-id-3600 .elementor-element-5901b7f { order: -1; }
+        /* Keep floating chat launcher above #wp-bottom-menu on mobile */
+        @media (max-width: 767px) {
+            #astroallapi-chat-launcher, .astroallapi-floating-btn, [id*="astro-chat"][style*="position: fixed"] {
+                bottom: 64px !important;
+            }
+        }
     </style>
     <?php
 }
@@ -1039,6 +1056,19 @@ function mr_phase1_process_html_output($html) {
     if (empty($html) || stripos($html, '<html') === false) {
         return $html;
     }
+
+    // 0. Remove blocking full-screen preloader so First Contentful Paint is immediate
+    $html = preg_replace('/<div\b[^>]*\bid=["\']?mr-global-loader["\']?[^>]*>.*?<\/div>/is', '', $html);
+
+    // 0b. Hoist Google Tag (gtag.js + config) to the top of <head> so GA4 fires before heavy CSS/JS
+    if (preg_match('/(<script\b[^>]*\bid=["\']?google_gtagjs-js["\']?[^>]*><\/script>\s*(?:<script\b[^>]*\bid=["\']?google_gtagjs-js-after["\']?[^>]*>.*?<\/script>)?)/is', $html, $gtag_match)) {
+        $gtag_block = $gtag_match[1];
+        $html = str_replace($gtag_block, '', $html);
+        $html = preg_replace('/(<head\b[^>]*>)/i', '$1' . "\n" . $gtag_block, $html, 1);
+    }
+
+    // 0c. Defer synchronous Google Maps Places script so it never blocks HTML parsing
+    $html = preg_replace('/<script(?![^>]*(?:\bdefer\b|\basync\b))([^>]*\bsrc=["\'][^"\']*maps\.googleapis\.com\/maps\/api\/js[^"\']*["\'][^>]*)>/i', '<script defer$1>', $html);
 
     // 1. Guarantee a main landmark if the active template lacks <main>
     if (stripos($html, '<main') === false && strpos($html, 'id="content"') !== false) {
