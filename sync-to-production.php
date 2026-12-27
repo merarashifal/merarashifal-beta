@@ -416,6 +416,7 @@ $authorized = $is_admin || $token_valid;
                 'wp-content/plugins/mr-subscription-reports',
                 'wp-content/plugins/mr-content-bot',
                 'wp-content/plugins/niyati-ai-astrology-chat',
+                'wp-content/plugins/astroallapi-chat-client',
                 'wp-content/themes/astra-child',
                 'merarashifal-logo.png',
                 'fix-pending-order.php',
