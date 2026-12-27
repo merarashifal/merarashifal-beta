@@ -402,6 +402,7 @@ $authorized = $is_admin || $token_valid;
                 'snippet_86_new.php',
                 'purge-cache.php',
                 'deploy-database-cleanup.php',
+                'deploy-weekly-horoscope.php',
             ];
         } elseif ($sync_mode === 'billing') {
             $sync_targets = [
@@ -423,6 +424,7 @@ $authorized = $is_admin || $token_valid;
                 'sync-homepage-db.php',
                 'deploy-compatibility-db.php',
                 'deploy-remedies-db.php',
+                'deploy-weekly-horoscope.php',
                 'create_2027_muhurat_pages.php',
                 'snippet_28_new.php',
                 'snippet_33_new.php',
