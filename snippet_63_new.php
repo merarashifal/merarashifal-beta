@@ -19,6 +19,12 @@ add_action('init', function () {
         'index.php?pagename=horoscope&mr_path=$matches[1]',
         'top'
     );
+    // weekly-horoscope/<sign>/ -> renders same weekly horoscope view without redirect
+    add_rewrite_rule(
+        '^weekly-horoscope/([^/]+)/?$',
+        'index.php?pagename=horoscope&mr_path=$matches[1]/weekly-horoscope',
+        'top'
+    );
 });
 
 add_filter('query_vars', function ($vars) {
@@ -398,16 +404,22 @@ add_shortcode('dynamic_horoscope', function () {
     ];
 
     if (empty($sign) || !in_array($sign, $allowed, true)) {
+        $is_weekly_hub = is_page('weekly-horoscope') || (strpos($_SERVER['REQUEST_URI'] ?? '', '/weekly-horoscope') !== false);
         // Base Page outputs dynamic JS SEO hook since content comes from page building.
         ob_start();
         ?>
         <script>
         document.addEventListener("DOMContentLoaded", function() {
+            var isWeeklyHub = <?php echo $is_weekly_hub ? 'true' : 'false'; ?>;
             var d = new Date();
             var formatter = new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
             var formattedDate = formatter.format(d);
-            var seoTitle = "Aaj Ka Rashifal: Today Horoscope - " + formattedDate + " | MeraRashifal.com";
-            var seoDesc = "Check Aaj Ka Rashifal for " + formattedDate + ". Get accurate Rashifal today and today horoscope for all zodiac signs. Plan your day with MeraRashifal.com's expert insights.";
+            var seoTitle = isWeeklyHub
+                ? "Weekly Horoscope: Saptahik Rashifal - " + formattedDate + " | MeraRashifal.com"
+                : "Aaj Ka Rashifal: Today Horoscope - " + formattedDate + " | MeraRashifal.com";
+            var seoDesc = isWeeklyHub
+                ? "Check Weekly Horoscope (Saptahik Rashifal) for all 12 zodiac signs. Accurate weekly predictions for love, career, health & finances on MeraRashifal.com."
+                : "Check Aaj Ka Rashifal for " + formattedDate + ". Get accurate Rashifal today and today horoscope for all zodiac signs. Plan your day with MeraRashifal.com's expert insights.";
             
             document.title = seoTitle;
             var meta = document.querySelector('meta[name="description"]');
@@ -420,6 +432,20 @@ add_shortcode('dynamic_horoscope', function () {
             if(ogTitle) ogTitle.setAttribute('content', seoTitle);
             var ogDesc = document.querySelector('meta[property="og:description"]');
             if(ogDesc) ogDesc.setAttribute('content', seoDesc);
+
+            // Rewrite sign links on /weekly-horoscope/ to open each sign's weekly horoscope directly
+            if (isWeeklyHub) {
+                var allowedSignsHub = ['aries','taurus','gemini','cancer','leo','virgo','libra','scorpio','sagittarius','capricorn','aquarius','pisces'];
+                document.querySelectorAll('.elementor-widget-image a, .elementor-image a, a').forEach(function(link) {
+                    var href = link.getAttribute('href');
+                    if (!href) return;
+                    var cleanHref = href.split('?')[0].replace(/\/$/, '');
+                    var lastPart = cleanHref.split('/').pop().toLowerCase();
+                    if (allowedSignsHub.includes(lastPart)) {
+                        link.setAttribute('href', '/horoscope/' + lastPart + '/weekly-horoscope/');
+                    }
+                });
+            }
 
             // Scroll to the list of sunsigns
             setTimeout(function() {
@@ -527,7 +553,15 @@ add_shortcode('dynamic_horoscope', function () {
     $cache_weekly_en = "mr_wh_en_" . md5($sign . $today);
     $weekly = get_transient($cache_weekly_en);
     if ($weekly === false) {
-        $weekly = $wpdb->get_row($wpdb->prepare("SELECT * FROM af_weekly_horoscope WHERE LOWER(zodiac_name)=LOWER(%s) AND week_start_date <= %s AND lang='en' ORDER BY week_year DESC, week_number DESC LIMIT 1", $sign, $today));
+        $weekly = $wpdb->get_row($wpdb->prepare("SELECT * FROM af_weekly_horoscope WHERE LOWER(zodiac_name)=LOWER(%s) AND week_start_date <= %s AND week_end_date >= %s AND lang='en' ORDER BY week_year DESC, week_number DESC LIMIT 1", $sign, $today, $today));
+        if (!$weekly && function_exists('afwhx_fetch_store') && !get_transient('mr_wh_autofetch_lock')) {
+            set_transient('mr_wh_autofetch_lock', 1, 10 * MINUTE_IN_SECONDS);
+            afwhx_fetch_store('thisweek', ['en', 'hi']);
+            $weekly = $wpdb->get_row($wpdb->prepare("SELECT * FROM af_weekly_horoscope WHERE LOWER(zodiac_name)=LOWER(%s) AND week_start_date <= %s AND week_end_date >= %s AND lang='en' ORDER BY week_year DESC, week_number DESC LIMIT 1", $sign, $today, $today));
+        }
+        if (!$weekly) {
+            $weekly = $wpdb->get_row($wpdb->prepare("SELECT * FROM af_weekly_horoscope WHERE LOWER(zodiac_name)=LOWER(%s) AND week_start_date <= %s AND lang='en' ORDER BY week_year DESC, week_number DESC LIMIT 1", $sign, $today));
+        }
         if (!$weekly) {
             $weekly = $wpdb->get_row($wpdb->prepare("SELECT * FROM af_weekly_horoscope WHERE LOWER(zodiac_name)=LOWER(%s) AND week_start_date <= %s ORDER BY week_year DESC, week_number DESC LIMIT 1", $sign, $today));
         }
@@ -541,7 +575,10 @@ add_shortcode('dynamic_horoscope', function () {
     $cache_weekly_hi = "mr_wh_hi_" . md5($sign . $today);
     $weekly_hi = get_transient($cache_weekly_hi);
     if ($weekly_hi === false) {
-        $weekly_hi = $wpdb->get_row($wpdb->prepare("SELECT * FROM af_weekly_horoscope WHERE LOWER(zodiac_name)=LOWER(%s) AND week_start_date <= %s AND lang='hi' ORDER BY week_year DESC, week_number DESC LIMIT 1", $sign, $today));
+        $weekly_hi = $wpdb->get_row($wpdb->prepare("SELECT * FROM af_weekly_horoscope WHERE LOWER(zodiac_name)=LOWER(%s) AND week_start_date <= %s AND week_end_date >= %s AND lang='hi' ORDER BY week_year DESC, week_number DESC LIMIT 1", $sign, $today, $today));
+        if (!$weekly_hi) {
+            $weekly_hi = $wpdb->get_row($wpdb->prepare("SELECT * FROM af_weekly_horoscope WHERE LOWER(zodiac_name)=LOWER(%s) AND week_start_date <= %s AND lang='hi' ORDER BY week_year DESC, week_number DESC LIMIT 1", $sign, $today));
+        }
         if (!$weekly_hi && $weekly) {
             $weekly_hi = $weekly;
         }
@@ -1514,6 +1551,8 @@ function mr_horoscope_get_active_path_parts() {
         }
         if (preg_match('#^horoscope(?:/(.*))?$#i', $uri_path, $m)) {
             $path = $m[1] ?? '';
+        } elseif (preg_match('#^weekly-horoscope/([^/]+)$#i', $uri_path, $m)) {
+            $path = $m[1] . '/weekly-horoscope';
         }
     }
     $path = trim((string)$path, '/');
@@ -1598,11 +1637,19 @@ function mr_horoscope_get_seo_data() {
     }
     
     if (empty($sign) || !array_key_exists($sign, $zodiac_map)) {
-        $seo_date = current_time('F j, Y'); 
-        $data['title']     = "Aaj Ka Rashifal: Today Horoscope - {$seo_date} | MeraRashifal.com";
-        $data['desc']      = "Check Aaj Ka Rashifal for {$seo_date}. Get accurate Rashifal today and today horoscope for all zodiac signs. Plan your day with MeraRashifal.com's expert insights.";
-        $data['canonical'] = home_url('/horoscope/');
-        $data['url']       = home_url('/horoscope/');
+        $is_weekly_hub = is_page('weekly-horoscope') || (strpos($_SERVER['REQUEST_URI'] ?? '', '/weekly-horoscope') !== false);
+        $seo_date = current_time('F j, Y');
+        if ($is_weekly_hub) {
+            $data['title']     = "Weekly Horoscope: Saptahik Rashifal - {$seo_date} | MeraRashifal.com";
+            $data['desc']      = "Check Weekly Horoscope (Saptahik Rashifal) for all 12 zodiac signs. Accurate weekly predictions for love, career, health & finances on MeraRashifal.com.";
+            $data['canonical'] = home_url('/weekly-horoscope/');
+            $data['url']       = home_url('/weekly-horoscope/');
+        } else {
+            $data['title']     = "Aaj Ka Rashifal: Today Horoscope - {$seo_date} | MeraRashifal.com";
+            $data['desc']      = "Check Aaj Ka Rashifal for {$seo_date}. Get accurate Rashifal today and today horoscope for all zodiac signs. Plan your day with MeraRashifal.com's expert insights.";
+            $data['canonical'] = home_url('/horoscope/');
+            $data['url']       = home_url('/horoscope/');
+        }
         return $data;
     }
     
@@ -1638,10 +1685,10 @@ function mr_horoscope_get_seo_data() {
 
 if (!function_exists('mr_is_horoscope_request')) {
 function mr_is_horoscope_request() {
-    if (is_page('horoscope') || get_query_var('pagename') === 'horoscope' || get_query_var('mr_path') || get_query_var('zodiac_sign')) {
+    if (is_page('horoscope') || is_page('weekly-horoscope') || get_query_var('pagename') === 'horoscope' || get_query_var('mr_path') || get_query_var('zodiac_sign')) {
         return true;
     }
-    if (!empty($_SERVER['REQUEST_URI']) && strpos($_SERVER['REQUEST_URI'], '/horoscope') !== false) {
+    if (!empty($_SERVER['REQUEST_URI']) && (strpos($_SERVER['REQUEST_URI'], '/horoscope') !== false || strpos($_SERVER['REQUEST_URI'], '/weekly-horoscope') !== false)) {
         return true;
     }
     return false;
